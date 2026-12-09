@@ -5,12 +5,11 @@
 // and gopkg.in/yaml.v3; it must never import server/ code.
 //
 // Secret handling: Config carries two secrets (AgentToken and PBS.TokenSecret).
-// To keep them out of logs, Config has a String method so the fmt verbs %v and
-// %s render the redacted form by default — a caller that logs cfg or %v gets
-// "***" in place of each non-empty secret, never the real value. Redacted
-// returns the same text explicitly. The approach is "safe by default": you have
-// to reach into the struct fields to get a secret, you cannot print it by
-// accident.
+// Both are of the unexported secret type, which redacts itself under every fmt
+// verb — %v, %s, and %#v — so neither logging a Config nor dumping it with %#v
+// can leak a raw value. Config also has String/Redacted methods for a tidy
+// single-line view. The approach is "safe by default": you must call Reveal on a
+// secret field to obtain the plaintext, you cannot print it by accident.
 package config
 
 import (
@@ -28,12 +27,42 @@ import (
 // every 5 minutes. Used when neither the file nor the environment sets one.
 const defaultPollInterval = 5 * time.Minute
 
+// secret is a string that never reveals itself when printed. Its String and
+// GoString methods both redact, so a secret-typed field renders as "***" (or ""
+// when empty) under every fmt verb, including %v, %s, and %#v. This closes the
+// hole where %#v (fmt's GoStringer path) would otherwise bypass Config.String
+// and dump the raw bytes. Callers that genuinely need the plaintext must ask for
+// it explicitly via Reveal.
+type secret string
+
+// String redacts: "***" for a non-empty secret, "" for an empty one, so an unset
+// secret is visibly unset rather than looking configured.
+func (s secret) String() string {
+	if s == "" {
+		return ""
+	}
+	return "***"
+}
+
+// GoString makes %#v redact too. Without it, %#v on a secret (or on a struct
+// that contains one) would print the raw underlying string.
+func (s secret) GoString() string {
+	if s == "" {
+		return `""`
+	}
+	return "***"
+}
+
+// Reveal returns the raw secret value. This is the only way to obtain the
+// plaintext; it is named so call sites that need the real token stand out.
+func (s secret) Reveal() string { return string(s) }
+
 // Config is the agent's full runtime configuration. YAML tags match the keys in
-// deploy/agent.yaml.example. Do not log a Config with %v expecting raw secrets:
-// String redacts AgentToken and PBS.TokenSecret.
+// deploy/agent.yaml.example. The two secret fields are of type secret, so they
+// self-redact under every fmt verb (%v, %s, and %#v); use Reveal to read them.
 type Config struct {
 	ServerURL      string        `yaml:"server_url"`
-	AgentToken     string        `yaml:"agent_token"` // secret
+	AgentToken     secret        `yaml:"agent_token"` // secret
 	PollInterval   time.Duration `yaml:"poll_interval"`
 	AnonymizeNames bool          `yaml:"anonymize_names"`
 	PBS            PBSConfig     `yaml:"pbs"`
@@ -44,7 +73,7 @@ type Config struct {
 type PBSConfig struct {
 	BaseURL     string `yaml:"base_url"`
 	TokenID     string `yaml:"token_id"`
-	TokenSecret string `yaml:"token_secret"` // secret
+	TokenSecret secret `yaml:"token_secret"` // secret
 	Fingerprint string `yaml:"fingerprint"`
 }
 
@@ -107,7 +136,7 @@ func applyEnv(c *Config) error {
 		c.ServerURL = v
 	}
 	if v, ok := os.LookupEnv(envAgentToken); ok {
-		c.AgentToken = v
+		c.AgentToken = secret(v)
 	}
 	if v, ok := os.LookupEnv(envPollInterval); ok {
 		d, err := time.ParseDuration(v)
@@ -130,7 +159,7 @@ func applyEnv(c *Config) error {
 		c.PBS.TokenID = v
 	}
 	if v, ok := os.LookupEnv(envPBSSecret); ok {
-		c.PBS.TokenSecret = v
+		c.PBS.TokenSecret = secret(v)
 	}
 	if v, ok := os.LookupEnv(envPBSFingerprint); ok {
 		c.PBS.Fingerprint = v
@@ -160,6 +189,9 @@ func (c Config) validate() error {
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required config fields: %s", strings.Join(missing, ", "))
 	}
+	if c.PollInterval <= 0 {
+		return fmt.Errorf("poll_interval must be positive, got %s", c.PollInterval)
+	}
 	return nil
 }
 
@@ -171,28 +203,20 @@ func (c Config) String() string {
 }
 
 // Redacted returns a human-readable, single-line view of the config with the two
-// secrets replaced by "***" (empty secrets stay empty). This is the only
-// intended way to print a Config.
+// secrets replaced by "***" (empty secrets stay empty). The secret fields
+// self-redact via their String method, so %s prints the safe form. This is the
+// only intended way to print a Config.
 func (c Config) Redacted() string {
 	return fmt.Sprintf(
-		"Config{ServerURL:%q AgentToken:%s PollInterval:%s AnonymizeNames:%t "+
-			"PBS:{BaseURL:%q TokenID:%q TokenSecret:%s Fingerprint:%q}}",
+		"Config{ServerURL:%q AgentToken:%q PollInterval:%s AnonymizeNames:%t "+
+			"PBS:{BaseURL:%q TokenID:%q TokenSecret:%q Fingerprint:%q}}",
 		c.ServerURL,
-		redact(c.AgentToken),
+		c.AgentToken,
 		c.PollInterval,
 		c.AnonymizeNames,
 		c.PBS.BaseURL,
 		c.PBS.TokenID,
-		redact(c.PBS.TokenSecret),
+		c.PBS.TokenSecret,
 		c.PBS.Fingerprint,
 	)
-}
-
-// redact returns "***" for a non-empty secret and "" for an empty one, so an
-// unset secret is visibly unset instead of looking configured.
-func redact(secret string) string {
-	if secret == "" {
-		return `""`
-	}
-	return "***"
 }

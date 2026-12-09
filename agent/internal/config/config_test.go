@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,8 +42,8 @@ func TestLoadFileOnly(t *testing.T) {
 	if got.ServerURL != "https://backwatch.example.local" {
 		t.Errorf("ServerURL = %q", got.ServerURL)
 	}
-	if got.AgentToken != "file-token" {
-		t.Errorf("AgentToken = %q", got.AgentToken)
+	if got.AgentToken.Reveal() != "file-token" {
+		t.Errorf("AgentToken = %q", got.AgentToken.Reveal())
 	}
 	if got.PollInterval != 10*time.Minute {
 		t.Errorf("PollInterval = %v, want 10m", got.PollInterval)
@@ -56,8 +57,8 @@ func TestLoadFileOnly(t *testing.T) {
 	if got.PBS.TokenID != "monitor@pbs!backwatch" {
 		t.Errorf("PBS.TokenID = %q", got.PBS.TokenID)
 	}
-	if got.PBS.TokenSecret != "file-secret" {
-		t.Errorf("PBS.TokenSecret = %q", got.PBS.TokenSecret)
+	if got.PBS.TokenSecret.Reveal() != "file-secret" {
+		t.Errorf("PBS.TokenSecret = %q", got.PBS.TokenSecret.Reveal())
 	}
 	if got.PBS.Fingerprint != "AB:CD:EF:00:11:22" {
 		t.Errorf("PBS.Fingerprint = %q", got.PBS.Fingerprint)
@@ -84,8 +85,8 @@ func TestEnvOverridesFile(t *testing.T) {
 	if got.ServerURL != "https://override.example.local" {
 		t.Errorf("ServerURL = %q, want env value", got.ServerURL)
 	}
-	if got.AgentToken != "env-token" {
-		t.Errorf("AgentToken = %q, want env value", got.AgentToken)
+	if got.AgentToken.Reveal() != "env-token" {
+		t.Errorf("AgentToken = %q, want env value", got.AgentToken.Reveal())
 	}
 	if got.PollInterval != 30*time.Second {
 		t.Errorf("PollInterval = %v, want 30s", got.PollInterval)
@@ -99,8 +100,8 @@ func TestEnvOverridesFile(t *testing.T) {
 	if got.PBS.TokenID != "env@pbs!tok" {
 		t.Errorf("PBS.TokenID = %q, want env value", got.PBS.TokenID)
 	}
-	if got.PBS.TokenSecret != "env-secret" {
-		t.Errorf("PBS.TokenSecret = %q, want env value", got.PBS.TokenSecret)
+	if got.PBS.TokenSecret.Reveal() != "env-secret" {
+		t.Errorf("PBS.TokenSecret = %q, want env value", got.PBS.TokenSecret.Reveal())
 	}
 	if got.PBS.Fingerprint != "FF:EE:DD" {
 		t.Errorf("PBS.Fingerprint = %q, want env value", got.PBS.Fingerprint)
@@ -175,6 +176,68 @@ func TestInvalidPollIntervalEnv(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "BACKWATCH_AGENT_POLL_INTERVAL") {
 		t.Errorf("error %q should name the offending env var", err.Error())
+	}
+}
+
+func TestNegativePollIntervalEnv(t *testing.T) {
+	path := writeTemp(t, fullYAML)
+	t.Setenv("BACKWATCH_AGENT_POLL_INTERVAL", "-5m")
+	_, err := Load(path)
+	if err == nil {
+		t.Fatal("expected error for negative poll interval, got nil")
+	}
+	if !strings.Contains(err.Error(), "poll_interval must be positive") {
+		t.Errorf("error %q should explain poll_interval must be positive", err.Error())
+	}
+}
+
+// TestGoStringDoesNotLeakSecrets guards the %#v hole: fmt's GoStringer path must
+// not reveal raw secret values, for a value, a pointer, and a Config inside a
+// slice. A regression here would print tokens into logs.
+func TestGoStringDoesNotLeakSecrets(t *testing.T) {
+	c := Config{
+		ServerURL:    "https://s.example.local",
+		AgentToken:   "super-secret-token",
+		PollInterval: 5 * time.Minute,
+		PBS: PBSConfig{
+			BaseURL:     "https://5.6.7.8:8007",
+			TokenID:     "u@pbs!t",
+			TokenSecret: "super-secret-pbs",
+			Fingerprint: "AA:BB",
+		},
+	}
+
+	rendered := []string{
+		fmt.Sprintf("%#v", c),
+		fmt.Sprintf("%#v", &c),
+		fmt.Sprintf("%#v", []Config{c}),
+	}
+	for _, s := range rendered {
+		if strings.Contains(s, "super-secret-token") {
+			t.Errorf("%%#v leaks AgentToken: %q", s)
+		}
+		if strings.Contains(s, "super-secret-pbs") {
+			t.Errorf("%%#v leaks PBS.TokenSecret: %q", s)
+		}
+		if !strings.Contains(s, "***") {
+			t.Errorf("%%#v missing *** redaction marker: %q", s)
+		}
+	}
+}
+
+// TestSecretUnmarshalsFromYAML confirms a plain YAML string scalar unmarshals
+// into the secret-typed fields (yaml.v3 handles this because secret's underlying
+// type is string).
+func TestSecretUnmarshalsFromYAML(t *testing.T) {
+	got, err := Load(writeTemp(t, fullYAML))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.AgentToken.Reveal() != "file-token" {
+		t.Errorf("AgentToken did not unmarshal, got %q", got.AgentToken.Reveal())
+	}
+	if got.PBS.TokenSecret.Reveal() != "file-secret" {
+		t.Errorf("PBS.TokenSecret did not unmarshal, got %q", got.PBS.TokenSecret.Reveal())
 	}
 }
 
