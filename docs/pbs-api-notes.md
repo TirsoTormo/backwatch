@@ -79,6 +79,10 @@ Specific things to confirm:
   own tasks; listing other users' failed backups may need broader permission
   (e.g. `Audit` on `/system/tasks`). Find the minimum role and the query params
   to filter to failed backup tasks server-side.
+- **Node name in the tasks route:** the code calls `/nodes/localhost/tasks`, but
+  a real PBS node is named after its hostname (e.g. `pbs01`), so `localhost` will
+  likely 404. Confirm how to discover the node name (e.g. `GET /nodes`) and build
+  the path from it.
 
 ## Verified facts
 

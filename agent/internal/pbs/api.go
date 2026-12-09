@@ -225,6 +225,9 @@ func (c *Client) Snapshots(ctx context.Context, store, namespace string) ([]Snap
 // exact query params needed to list failed backup tasks only. See
 // docs/pbs-api-notes.md.
 func (c *Client) FailedBackupTasks(ctx context.Context) ([]Task, error) {
+	// TODO(verify): the node name is almost certainly the PBS hostname, not the
+	// literal "localhost" — this path will likely 404 on a real server. Confirm
+	// how to discover the node name (e.g. GET /nodes) and build the path from it.
 	data, err := c.get(ctx, "/nodes/localhost/tasks")
 	if err != nil {
 		return nil, err
