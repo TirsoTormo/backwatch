@@ -7,6 +7,9 @@ server_url: https://backwatch.example.local
 
 # Shared token that authenticates this agent to the server (Bearer token).
 # Prefer the env var BACKWATCH_AGENT_TOKEN over putting it here.
+# NOTE: YAML does NOT expand ${...}. The literal below is taken verbatim; set
+# BACKWATCH_AGENT_TOKEN in the environment (it overrides this file) or replace
+# the placeholder with the real token.
 agent_token: "${BACKWATCH_AGENT_TOKEN}"
 
 # How often to read PBS and report. Closed default: 5m.
