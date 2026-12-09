@@ -74,7 +74,9 @@ type Group struct {
 
 	// SnapshotCount is the number of snapshots PBS currently has for this group,
 	// used by the server to detect mass deletion between consecutive reports.
-	SnapshotCount int `json:"snapshot_count,omitempty"`
+	// No omitempty on purpose: a zero count (a group that dropped to no
+	// snapshots) is the signal, so it must always appear on the wire.
+	SnapshotCount int `json:"snapshot_count"`
 
 	// LastSnapshotAt is the PBS timestamp of the newest snapshot (RFC 3339).
 	LastSnapshotAt        string `json:"last_snapshot_at,omitempty"`

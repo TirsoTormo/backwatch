@@ -13,6 +13,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -87,7 +88,7 @@ func Load(path string) (Config, error) {
 			if err := yaml.Unmarshal(data, &c); err != nil {
 				return Config{}, fmt.Errorf("parse config file %q: %w", path, err)
 			}
-		case os.IsNotExist(err):
+		case errors.Is(err, os.ErrNotExist):
 			// Missing file: fall through to env-only mode.
 		default:
 			return Config{}, fmt.Errorf("read config file %q: %w", path, err)

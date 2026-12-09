@@ -8,8 +8,11 @@ listen: ":8080"
 db_path: "/data/backwatch.db"
 
 # Dashboard password. The server refuses to serve the dashboard without one.
-# Prefer the env var BACKWATCH_SERVER_ADMIN_PASSWORD.
-admin_password: "${BACKWATCH_SERVER_ADMIN_PASSWORD}"
+# Prefer the env var BACKWATCH_SERVER_ADMIN_PASSWORD (it overrides this file and
+# is NOT subject to ${...} expansion — YAML takes file values verbatim). Left
+# empty here on purpose: if you forget to set it, the server fails fast with
+# "admin_password is required" instead of booting with a bogus literal password.
+admin_password: ""
 
 # Alert channels are configured here in later milestones (Hito 3), e.g.:
 # notifiers:

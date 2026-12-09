@@ -65,3 +65,19 @@ func TestGoldenJSON(t *testing.T) {
 		t.Errorf("golden JSON mismatch\n got: %s\nwant: %s", got, want)
 	}
 }
+
+// TestSnapshotCountZeroIsEmitted guards that a zero SnapshotCount still appears
+// on the wire. The field has no omitempty on purpose: a group dropping to zero
+// snapshots is exactly the mass-deletion signal the server looks for, so it must
+// never be silently omitted.
+func TestSnapshotCountZeroIsEmitted(t *testing.T) {
+	g := Group{Datastore: "backups", Namespace: "", BackupType: "vm", BackupID: "100"}
+	got, err := json.Marshal(g)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	const want = `{"datastore":"backups","namespace":"","backup_type":"vm","backup_id":"100","snapshot_count":0}`
+	if string(got) != want {
+		t.Errorf("zero snapshot_count not emitted\n got: %s\nwant: %s", got, want)
+	}
+}
