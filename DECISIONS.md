@@ -23,6 +23,7 @@ Every third-party dependency must be listed here with a one-line justification.
 | Dependency | Used by | Why |
 |------------|---------|-----|
 | gopkg.in/yaml.v3 | agent/server | parse YAML config |
+| modernc.org/sqlite | server | pure-Go SQLite driver, no CGO, cross-compiles to arm64 |
 
 ## Proposed default thresholds (configurable)
 
