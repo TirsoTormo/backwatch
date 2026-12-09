@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/backwatch/backwatch/agent/internal/pbs"
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // fakeReader is a hand-written PBSReader driven by table data. Any non-nil err

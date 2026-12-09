@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/backwatch/backwatch/agent/internal/config"
-	"github.com/backwatch/backwatch/agent/internal/pbs"
-	"github.com/backwatch/backwatch/agent/internal/pbs/fakepbs"
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/agent/internal/config"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs/fakepbs"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // TestRunOnce_EndToEnd wires a single poll cycle through the real pbs.Client

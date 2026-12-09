@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // version is overridden at build time via -ldflags "-X main.version=...".

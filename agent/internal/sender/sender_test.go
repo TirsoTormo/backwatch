@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 func sampleReport() report.Report {

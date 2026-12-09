@@ -24,11 +24,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/backwatch/backwatch/agent/internal/collect"
-	"github.com/backwatch/backwatch/agent/internal/config"
-	"github.com/backwatch/backwatch/agent/internal/pbs"
-	"github.com/backwatch/backwatch/agent/internal/sender"
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/agent/internal/collect"
+	"github.com/TirsoTormo/backwatch/agent/internal/config"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs"
+	"github.com/TirsoTormo/backwatch/agent/internal/sender"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // version is overridden at build time via -ldflags "-X main.version=...".

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // sendTimeout bounds a single POST, including connect and body read. The server
