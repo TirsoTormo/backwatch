@@ -22,7 +22,7 @@ Every third-party dependency must be listed here with a one-line justification.
 
 | Dependency | Used by | Why |
 |------------|---------|-----|
-| (none yet) | | stdlib only as of Hito 0. |
+| gopkg.in/yaml.v3 | agent/server | parse YAML config |
 
 ## Proposed default thresholds (configurable)
 
