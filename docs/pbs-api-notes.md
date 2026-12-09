@@ -35,6 +35,51 @@ with `// TODO(verify): ...`.
 - **Namespaces:** confirm how snapshots/groups are scoped per namespace and how
   the root namespace is represented (empty string vs explicit name).
 
+## Assumed shapes (unverified) used by the fake PBS
+
+These are the exact response shapes `agent/internal/pbs` currently parses and
+that `agent/internal/pbs/fakepbs` returns, so the two are internally consistent.
+NONE of this is confirmed against a real PBS — treat every row as a thing to
+check in the api-viewer / lab. Each is also marked `// TODO(verify)` at its
+parse site in `agent/internal/pbs/api.go`.
+
+All payloads are wrapped as `{"data": ...}`. All routes are under `/api2/json`.
+Auth header sent: `Authorization: PBSAPIToken=<tokenID>:<tokenSecret>`.
+
+| Route | Assumed response (array of objects) | Fields relied on |
+|-------|-------------------------------------|------------------|
+| `/admin/datastore` | datastores | `store` (name), `comment` |
+| `/status/datastore-usage` | per-store usage | `store`, `used`, `total`, `avail` (bytes), `estimated-full-date` (unix s) |
+| `/admin/datastore/{store}/namespace` | namespaces | `ns` (root = `""`) |
+| `/admin/datastore/{store}/groups` | backup groups | `backup-type`, `backup-id`, `last-backup` (unix s), `backup-count` |
+| `/admin/datastore/{store}/snapshots` | snapshots | `backup-type`, `backup-id`, `backup-time` (unix s), `size` (bytes), `verification` → `{state, upid}` |
+| `/nodes/localhost/tasks` | tasks | `upid`, `worker_type`, `status`, `endtime` (unix s) |
+
+Namespace scoping: non-root namespaces are passed as the query parameter
+`?ns=<namespace>`; the root namespace sends no `ns` param. **Verify the param
+name is `ns`.**
+
+Specific things to confirm:
+
+- **Datastore name field:** `store` vs `name` on `/admin/datastore`.
+- **Usage fields:** names and that `used`/`total`/`avail` are bytes; whether
+  `estimated-full-date` exists and whether it is unix seconds. Prefer PBS's own
+  estimate over computing a fill date ourselves.
+- **Group fields:** whether `last-backup` and `backup-count` exist under those
+  names.
+- **Snapshot time:** whether `backup-time` is unix seconds (code assumes int
+  seconds, not RFC3339).
+- **Verify state shape:** code assumes a nested `verification` object with
+  `state`/`upid`; PBS might instead use a flat `verify-state` field.
+- **Task type field:** `worker_type` vs `type`. Failed-backup filter in code is:
+  `worker_type == "backup"` AND `endtime != 0` AND `status` is neither empty nor
+  `"OK"`. Confirm PBS marks success as `"OK"` and that `endtime` is unset/0 while
+  running.
+- **Tasks of other users:** baseline `DatastoreAudit` may only show the token's
+  own tasks; listing other users' failed backups may need broader permission
+  (e.g. `Audit` on `/system/tasks`). Find the minimum role and the query params
+  to filter to failed backup tasks server-side.
+
 ## Verified facts
 
 _(empty — fill as facts are confirmed against the lab PBS)_
