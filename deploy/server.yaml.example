@@ -1,0 +1,21 @@
+# Backwatch server — example config. Copy to server.yaml and edit.
+# Env vars override file values and use the prefix BACKWATCH_SERVER_.
+
+# Address the server listens on.
+listen: ":8080"
+
+# SQLite database path.
+db_path: "/data/backwatch.db"
+
+# Dashboard password. The server refuses to serve the dashboard without one.
+# Prefer the env var BACKWATCH_SERVER_ADMIN_PASSWORD.
+admin_password: "${BACKWATCH_SERVER_ADMIN_PASSWORD}"
+
+# Alert channels are configured here in later milestones (Hito 3), e.g.:
+# notifiers:
+#   - type: telegram
+#     token: "${BACKWATCH_SERVER_TELEGRAM_TOKEN}"
+#     chat_id: "123456"
+#   - type: email
+#     smtp_host: smtp.example.com
+#     ...

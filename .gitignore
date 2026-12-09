@@ -1,0 +1,22 @@
+# Build output
+/bin/
+/dist/
+*.exe
+
+# Local runtime data
+*.db
+*.db-wal
+*.db-shm
+/data/
+
+# Real config files hold secrets — only *.example is committed
+agent.yaml
+server.yaml
+agent.yml
+server.yml
+.env
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

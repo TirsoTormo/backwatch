@@ -1,0 +1,30 @@
+# Backwatch — self-hosted stack (skeleton, completed in Hito 4).
+# Agent and server run together here. In the future cloud, the same agent
+# points at a remote server instead.
+services:
+  server:
+    image: ghcr.io/backwatch/backwatch-server:latest # placeholder until GHCR repo exists
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      BACKWATCH_SERVER_DB_PATH: /data/backwatch.db
+      BACKWATCH_SERVER_ADMIN_PASSWORD: ${BACKWATCH_SERVER_ADMIN_PASSWORD:?set a dashboard password}
+    volumes:
+      - backwatch-data:/data
+
+  agent:
+    image: ghcr.io/backwatch/backwatch-agent:latest # placeholder until GHCR repo exists
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      BACKWATCH_AGENT_SERVER_URL: http://server:8080
+      BACKWATCH_AGENT_TOKEN: ${BACKWATCH_AGENT_TOKEN:?set the agent token}
+      BACKWATCH_AGENT_PBS_SECRET: ${BACKWATCH_AGENT_PBS_SECRET:?set the PBS token secret}
+    # Mount a real agent.yaml for PBS base_url, token_id, and fingerprint:
+    # volumes:
+    #   - ./agent.yaml:/etc/backwatch/agent.yaml:ro
+
+volumes:
+  backwatch-data:

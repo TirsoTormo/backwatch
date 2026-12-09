@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: Verify formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files are not gofmt'd:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build (host)
+        run: go build ./...
+
+      - name: Cross-compile matrix
+        run: |
+          set -e
+          for arch in amd64 arm64; do
+            echo "== linux/$arch =="
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o /dev/null ./agent/cmd/backwatch-agent
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o /dev/null ./server/cmd/backwatch-server
+          done
+
+  # GHCR image publishing is added in Hito 4.

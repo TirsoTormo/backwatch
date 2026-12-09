@@ -1,0 +1,30 @@
+# Backwatch agent — example config. Copy to agent.yaml and edit.
+# Env vars override file values and use the prefix BACKWATCH_AGENT_.
+# Keep secrets out of this file where you can; prefer env vars.
+
+# Where to send reports (the backwatch server).
+server_url: https://backwatch.example.local
+
+# Shared token that authenticates this agent to the server (Bearer token).
+# Prefer the env var BACKWATCH_AGENT_TOKEN over putting it here.
+agent_token: "${BACKWATCH_AGENT_TOKEN}"
+
+# How often to read PBS and report. Closed default: 5m.
+poll_interval: 5m
+
+# Replace real VM/group names with a stable hash before sending.
+anonymize_names: false
+
+pbs:
+  # PBS API base, including port 8007.
+  base_url: https://10.0.0.5:8007
+
+  # Read-only API token id in the form user@realm!tokenname.
+  token_id: "monitor@pbs!backwatch"
+
+  # Token secret — prefer env var BACKWATCH_AGENT_PBS_SECRET.
+  token_secret: "${BACKWATCH_AGENT_PBS_SECRET}"
+
+  # SHA-256 fingerprint of the PBS self-signed certificate. Required for
+  # self-signed certs: TLS verification is pinned, never disabled.
+  fingerprint: "AB:CD:EF:00:11:22:..."
