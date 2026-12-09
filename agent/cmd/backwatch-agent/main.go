@@ -182,7 +182,7 @@ func runOnce(ctx context.Context, client *pbs.Client, clientErr error, cfg confi
 	}
 
 	if !rep.PBS.Reachable {
-		logger.Warn("PBS unreachable; reporting blind", "error", rep.PBS.Error)
+		logger.Warn("PBS unreachable; reporting blind", "err", rep.PBS.Error)
 	} else {
 		logger.Info("PBS read ok",
 			"datastores", len(rep.Datastores),

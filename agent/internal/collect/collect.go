@@ -117,6 +117,12 @@ func Build(ctx context.Context, r PBSReader, opts Options, now time.Time) report
 		return unreachable(err)
 	}
 
+	// NOTE: datastore usage (below) and the stores walked for groups (further
+	// down) come from two separate PBS calls. If PBS ever returns a store in one
+	// but not the other, a group could reference a datastore with no usage row,
+	// or a usage row could name a store whose groups were never walked. The
+	// server tolerates this today (it keys groups and datastores separately), but
+	// TODO(verify): confirm the two endpoints list the same stores on a real PBS.
 	for _, u := range usage {
 		d := report.Datastore{
 			Name:       maybeAnon(opts.Anonymize, u.Store),
@@ -190,7 +196,7 @@ func buildGroup(opts Options, store, ns string, g pbs.Group, snaps []pbs.Snapsho
 		if s.BackupType != g.BackupType || s.BackupID != g.BackupID {
 			continue
 		}
-		t := time.Unix(s.BackupUnix, 0)
+		t := time.Unix(s.BackupUnix, 0).UTC()
 		times = append(times, t)
 		if newest == nil || s.BackupUnix > newest.BackupUnix {
 			newest = s
