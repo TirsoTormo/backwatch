@@ -107,12 +107,23 @@ type FailedTask struct {
 // calling Open on an already-migrated database is a no-op beyond opening it.
 func Open(ctx context.Context, dbPath string) (*Store, error) {
 	// Pragmas are set in the DSN so they apply to every pooled connection, not
-	// just the one that happens to run them after open.
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", dbPath)
+	// just the one that happens to run them after open. foreign_keys(on) makes
+	// the REFERENCES constraints actually enforced (SQLite ignores them by
+	// default), so a bad agent_id/group_id can't orphan a row.
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)", dbPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("store: open: %w", err)
 	}
+
+	// Serialize all access onto a single connection. Under WAL, SQLite still
+	// permits only one writer at a time; an unbounded database/sql pool would let
+	// concurrent HTTP ingest handlers race for the write lock and fail with
+	// SQLITE_BUSY after busy_timeout. One connection removes that failure mode
+	// entirely. At homelab scale the throughput cost is irrelevant, and it also
+	// guarantees DSN pragmas (foreign_keys especially) hold for every statement.
+	db.SetMaxOpenConns(1)
+
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: ping: %w", err)
@@ -149,6 +160,13 @@ func (s *Store) verifyPragmas(ctx context.Context) error {
 	}
 	if timeout != 5000 {
 		return fmt.Errorf("store: busy_timeout is %d, want 5000", timeout)
+	}
+	var fk int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil {
+		return fmt.Errorf("store: read foreign_keys: %w", err)
+	}
+	if fk != 1 {
+		return fmt.Errorf("store: foreign_keys is %d, want 1", fk)
 	}
 	return nil
 }
