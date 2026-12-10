@@ -5,10 +5,11 @@ resume cold on another day. Written 2026-12-09.
 
 ## TL;DR — next action
 
-Resume **Hito 2, Task 3** (report ingest endpoint + Bearer auth). Before that,
-finish the one review step that was interrupted: run the **code-quality review of
-Task 2** (the SQLite store) — spec review passed and tests are green, but the
-quality review never ran.
+Resume **Hito 2, Task 4** (rule engine, package `server/internal/rules/`). T3 is
+done and committed. Two review steps are still outstanding and should be closed
+when convenient: the **code-quality review of Task 2** (SQLite store) and of
+**Task 3** (ingest) — both have green tests and passed gates, but the formal
+quality-review pass was skipped.
 
 ## How this project is being built
 
@@ -35,7 +36,7 @@ Hito 2 task status (branch `hito-2-server-rules`):
 |------|------|--------|
 | H2-T1 | report `snapshot_count` + server config loader | ✅ done, spec+quality reviewed, review fixes applied (commits `e2f67ca`, `068f81d`) |
 | H2-T2 | SQLite store + embedded migrations (modernc, CGO-free) | ⚠️ implemented + **spec**-reviewed + tests green incl. `-race` and arm64 cross-build (commit `b15622b`). **Code-quality review NOT yet run** — do it first on resume. |
-| H2-T3 | ingest endpoint `POST /api/v1/reports` + Bearer auth + token hashing | ⛔ not started |
+| H2-T3 | ingest endpoint `POST /api/v1/reports` + Bearer auth + token hashing | ✅ done, tests green + all gates (incl. `-race`, arm64), committed. Implemented via delegated agent (agy/Gemini), reviewed. Formal quality-review pass still skipped. |
 | H2-T4 | rule engine (state/verify/disk/anomaly) | ⛔ not started |
 | H2-T5 | htmx dashboard + Basic auth | ⛔ not started |
 | H2-T6 | server `main` wiring (version/serve/agent-token add) | ⛔ not started |
