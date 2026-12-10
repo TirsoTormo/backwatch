@@ -7,6 +7,7 @@ package rules
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -46,6 +47,7 @@ type Engine struct {
 	Margin         time.Duration // default 5 * time.Minute
 	VerifyStale    time.Duration // default 7 * 24 * time.Hour
 	DiskHorizon    time.Duration // default 14 * 24 * time.Hour
+	DiskProjWindow time.Duration // default 14 * 24 * time.Hour; history used to fit the fill-date trend
 	DiskUsageFrac  float64       // default 0.90 (usage > 90%)
 	SizeDropFrac   float64       // default 0.50 (newest < 50% of median)
 	MassDeleteAbs  int64         // default 10  (> 10 snapshots)
@@ -59,6 +61,7 @@ func New(st *store.Store) *Engine {
 		Margin:         5 * time.Minute,
 		VerifyStale:    7 * 24 * time.Hour,
 		DiskHorizon:    14 * 24 * time.Hour,
+		DiskProjWindow: 14 * 24 * time.Hour,
 		DiskUsageFrac:  0.90,
 		SizeDropFrac:   0.50,
 		MassDeleteAbs:  10,
@@ -127,6 +130,18 @@ func (e *Engine) evaluate(ctx context.Context, agentID int64, now time.Time) ([]
 	for _, d := range datastores {
 		if d.AgentID != agentID {
 			continue
+		}
+		// PBS supplies no fill-date estimate, so project one from the usage
+		// history when PBS (or a future source) hasn't already set one.
+		if !d.EstimatedFullAt.Valid || d.EstimatedFullAt.String == "" {
+			since := now.Add(-e.DiskProjWindow)
+			samples, err := e.Store.ListDiskSamples(ctx, agentID, d.Name, since)
+			if err != nil {
+				return nil, nil, err
+			}
+			if full, ok := projectDiskFull(samples, now); ok {
+				d.EstimatedFullAt = sql.NullString{String: full.UTC().Format(time.RFC3339), Valid: true}
+			}
 		}
 		conds = append(conds, e.evalDatastore(d, now)...)
 	}
@@ -314,8 +329,6 @@ func (e *Engine) evalDatastore(d store.Datastore, now time.Time) []Condition {
 				})
 			}
 		}
-	} else {
-		// TODO: no disk-fill estimate from PBS; cannot project
 	}
 
 	return conds
