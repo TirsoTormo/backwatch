@@ -5,15 +5,26 @@ resume cold on another day. Written 2026-12-09.
 
 ## TL;DR — next action
 
-**Hito 2 is code-complete** (T1–T6 done and committed on `hito-2-server-rules`).
-Next action is the **milestone boundary**: owner review + merge
-`hito-2-server-rules` into `main`, then plan Hito 3 (`docs/plans/hito-3.md`
-does not exist yet). Nothing is pushed yet — commits are local.
+**Hito 2 is merged to `main`** (merge `b2519a6`, pushed to origin).
+**Hito 3 is code-complete** on branch `hito-3-alerts` (T1–T5 done and
+committed; see `docs/plans/hito-3.md`). Next action is the **milestone
+boundary**: owner review + merge `hito-3-alerts` into `main`. Hito 3 commits
+are local (not pushed yet).
 
-Outstanding review debt to close when convenient: the formal **code-quality
-review** of T2 (store), T3 (ingest), T5 (web) and T6 (main) — all have green
-tests + passed gates and T4 had a second-agent review, but the formal
-quality-review pass was skipped on T2/T3/T5/T6.
+Hito 3 adds: alerts table + per-agent PBS reachability (store), the alert
+state machine (fire/remind/recover, agent_down/unreadable) in
+`server/internal/alerts/`, Telegram+email notifiers behind an interface in
+`server/internal/notify/`, a weekly summary, and the serve-loop wiring
+(ticker + ingest kick + weekly timer, graceful shutdown).
+
+Outstanding review debt to close when convenient: formal **code-quality
+review** of most server tasks was skipped (only H2-T4 had a second-agent
+review); all have green tests + passed gates. Note: the H3 alert engine was
+delegated to agy up to T2; T4/T5 were written directly after the agy delegate
+hit its weekly quota (resets ~2026-12-17).
+
+Live-send verification (real Telegram/SMTP) is NOT done — tests use fakes;
+the owner should do a one-off real send with real secrets.
 
 ## How this project is being built
 
@@ -32,7 +43,8 @@ quality-review pass was skipped on T2/T3/T5/T6.
 |-----------|--------|
 | Hito 0 — scaffolding | ✅ done, on `main` |
 | Hito 1 — agent reads PBS, emits report v1 | ✅ done, reviewed, **merged to `main`** (owner-approved) |
-| Hito 2 — server: ingest, storage, rules, dashboard | ✅ code-complete on `hito-2-server-rules`; awaiting owner approval + merge |
+| Hito 2 — server: ingest, storage, rules, dashboard | ✅ done, **merged to `main`** (`b2519a6`, pushed) |
+| Hito 3 — alert engine, channels, weekly summary | ✅ code-complete on `hito-3-alerts`; awaiting owner approval + merge |
 
 Hito 2 task status (branch `hito-2-server-rules`):
 
