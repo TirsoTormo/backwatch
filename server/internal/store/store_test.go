@@ -50,13 +50,17 @@ func TestOpenIdempotent(t *testing.T) {
 		t.Fatalf("after re-open got %d agents, want 1 (migrations must be idempotent)", len(agents))
 	}
 
-	// Exactly one migration version recorded, not re-applied.
+	// Each migration version recorded once, not re-applied.
+	files, err := migrationFiles()
+	if err != nil {
+		t.Fatalf("migrationFiles: %v", err)
+	}
 	var count int
 	if err := s2.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil {
 		t.Fatalf("count migrations: %v", err)
 	}
-	if count != 1 {
-		t.Fatalf("schema_migrations has %d rows, want 1", count)
+	if count != len(files) {
+		t.Fatalf("schema_migrations has %d rows, want %d", count, len(files))
 	}
 }
 
@@ -159,6 +163,15 @@ func TestUpsertGroupUpdatesAndPreservesState(t *testing.T) {
 		t.Fatalf("SetGroupPinnedInterval: %v", err)
 	}
 
+	// First insert leaves prev_snapshot_count NULL.
+	groups, err := s.ListGroups(ctx)
+	if err != nil {
+		t.Fatalf("ListGroups initial: %v", err)
+	}
+	if groups[0].PrevSnapshotCount.Valid {
+		t.Fatalf("initial prev_snapshot_count = %+v, want NULL", groups[0].PrevSnapshotCount)
+	}
+
 	// Second upsert on the same unique key: agent-reported fields change.
 	updated := base
 	updated.LastSnapshotAt = sql.NullString{String: "2026-12-05T00:00:00Z", Valid: true}
@@ -173,7 +186,7 @@ func TestUpsertGroupUpdatesAndPreservesState(t *testing.T) {
 		t.Fatalf("upsert returned new id %d, want same id %d (no duplicate row)", gid2, gid)
 	}
 
-	groups, err := s.ListGroups(ctx)
+	groups, err = s.ListGroups(ctx)
 	if err != nil {
 		t.Fatalf("ListGroups: %v", err)
 	}
@@ -182,7 +195,7 @@ func TestUpsertGroupUpdatesAndPreservesState(t *testing.T) {
 	}
 	g := groups[0]
 
-	// Agent-reported fields updated.
+	// Agent-reported fields updated, previous snapshot count preserved.
 	if g.LastSnapshotAt.String != "2026-12-05T00:00:00Z" {
 		t.Fatalf("last_snapshot_at = %q, want updated value", g.LastSnapshotAt.String)
 	}
@@ -191,6 +204,9 @@ func TestUpsertGroupUpdatesAndPreservesState(t *testing.T) {
 	}
 	if g.SnapshotCount.Int64 != 6 {
 		t.Fatalf("snapshot_count = %d, want 6", g.SnapshotCount.Int64)
+	}
+	if !g.PrevSnapshotCount.Valid || g.PrevSnapshotCount.Int64 != 5 {
+		t.Fatalf("prev_snapshot_count = %+v, want 5", g.PrevSnapshotCount)
 	}
 
 	// Rule-engine-owned fields survived the upsert.

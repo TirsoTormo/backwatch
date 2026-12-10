@@ -74,6 +74,7 @@ type Group struct {
 	LastVerifyAt        sql.NullString
 	RecentIntervalsJSON sql.NullString
 	SnapshotCount       sql.NullInt64
+	PrevSnapshotCount   sql.NullInt64
 	PinnedIntervalSec   sql.NullInt64
 	State               sql.NullString
 	StateSince          sql.NullString
@@ -359,6 +360,7 @@ func (s *Store) UpsertGroup(ctx context.Context, g Group) (int64, error) {
 			last_verify_state     = excluded.last_verify_state,
 			last_verify_at        = excluded.last_verify_at,
 			recent_intervals_json = excluded.recent_intervals_json,
+			prev_snapshot_count   = snapshot_count,
 			snapshot_count        = excluded.snapshot_count,
 			updated_at            = excluded.updated_at
 	`,
@@ -414,14 +416,14 @@ func (s *Store) SetGroupPinnedInterval(ctx context.Context, groupID int64, sec *
 
 const groupColumns = `id, agent_id, datastore, namespace, backup_type, backup_id,
 	last_snapshot_at, last_snapshot_size, last_verify_state, last_verify_at,
-	recent_intervals_json, snapshot_count, pinned_interval_sec, state, state_since, updated_at`
+	recent_intervals_json, snapshot_count, prev_snapshot_count, pinned_interval_sec, state, state_since, updated_at`
 
 func scanGroup(rows *sql.Rows) (Group, error) {
 	var g Group
 	err := rows.Scan(
 		&g.ID, &g.AgentID, &g.Datastore, &g.Namespace, &g.BackupType, &g.BackupID,
 		&g.LastSnapshotAt, &g.LastSnapshotSize, &g.LastVerifyState, &g.LastVerifyAt,
-		&g.RecentIntervalsJSON, &g.SnapshotCount, &g.PinnedIntervalSec, &g.State, &g.StateSince, &g.UpdatedAt,
+		&g.RecentIntervalsJSON, &g.SnapshotCount, &g.PrevSnapshotCount, &g.PinnedIntervalSec, &g.State, &g.StateSince, &g.UpdatedAt,
 	)
 	return g, err
 }

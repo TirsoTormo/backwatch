@@ -130,6 +130,13 @@ merge `hito-2-server-rules` into `main`.
 
 ## After Hito 2 (brief — plan them when reached)
 
+- **Hito 3 — mass-deletion latching (carry-over from T4 review):** the rules
+  engine detects `mass_deletion` by comparing a group's `snapshot_count` to
+  `prev_snapshot_count`, but `prev` is overwritten on every 5-min upsert — so the
+  condition is only visible for the single evaluation window between the two
+  reports. The alert engine must latch/persist it when first seen, not assume it
+  will still be present on the next poll. Also: the `dropped == MassDeleteAbs`
+  (==10) boundary is not directly unit-tested (behaviour is `>`, per spec).
 - **Hito 3** — alert engine (state-change + recovery + reminder + "can't read PBS",
   dedup/never-on-success), channels (Telegram + email first, then ntfy/Discord/
   webhook behind a `Notifier` interface), weekly summary.
