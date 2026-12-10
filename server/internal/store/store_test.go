@@ -365,3 +365,249 @@ func TestSizeHistoryPrune(t *testing.T) {
 		t.Fatalf("newest size = %d, want %d", got[0], sizeHistoryKeep+9)
 	}
 }
+
+func TestUpsertAgentPBS(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+
+	id, err := s.AddAgent(ctx, "homelab", "tok-hash")
+	if err != nil {
+		t.Fatalf("AddAgent: %v", err)
+	}
+
+	// Initially all PBS columns are NULL.
+	a, err := s.AgentByTokenHash(ctx, "tok-hash")
+	if err != nil {
+		t.Fatalf("AgentByTokenHash initial: %v", err)
+	}
+	if a.PBSReachable.Valid || a.PBSError.Valid || a.PBSCheckedAt.Valid {
+		t.Fatalf("expected NULL PBS fields initially, got reachable=%+v err=%+v checked=%+v",
+			a.PBSReachable, a.PBSError, a.PBSCheckedAt)
+	}
+
+	t1 := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	if err := s.UpsertAgentPBS(ctx, id, false, "dial tcp: connection refused", t1); err != nil {
+		t.Fatalf("UpsertAgentPBS unreachable: %v", err)
+	}
+
+	checkBoth := func(wantReachable bool, wantErr string, wantErrValid bool, wantAt time.Time) {
+		t.Helper()
+		byTok, err := s.AgentByTokenHash(ctx, "tok-hash")
+		if err != nil {
+			t.Fatalf("AgentByTokenHash: %v", err)
+		}
+		list, err := s.ListAgents(ctx)
+		if err != nil {
+			t.Fatalf("ListAgents: %v", err)
+		}
+		if len(list) != 1 {
+			t.Fatalf("ListAgents len = %d, want 1", len(list))
+		}
+		for _, got := range []Agent{byTok, list[0]} {
+			if !got.PBSReachable.Valid || got.PBSReachable.Bool != wantReachable {
+				t.Fatalf("PBSReachable = %+v, want Valid=true Bool=%v", got.PBSReachable, wantReachable)
+			}
+			if got.PBSError.Valid != wantErrValid || (wantErrValid && got.PBSError.String != wantErr) {
+				t.Fatalf("PBSError = %+v, want Valid=%v String=%q", got.PBSError, wantErrValid, wantErr)
+			}
+			wantAtStr := wantAt.UTC().Format(time.RFC3339)
+			if !got.PBSCheckedAt.Valid || got.PBSCheckedAt.String != wantAtStr {
+				t.Fatalf("PBSCheckedAt = %+v, want %q", got.PBSCheckedAt, wantAtStr)
+			}
+		}
+	}
+
+	checkBoth(false, "dial tcp: connection refused", true, t1)
+
+	// Recovering clears pbs_error to NULL when errMsg is "".
+	t2 := time.Date(2026, 12, 10, 10, 5, 0, 0, time.FixedZone("CET", 3600))
+	if err := s.UpsertAgentPBS(ctx, id, true, "", t2); err != nil {
+		t.Fatalf("UpsertAgentPBS reachable: %v", err)
+	}
+	checkBoth(true, "", false, t2)
+}
+
+func TestAlertsCRUD(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+
+	agentID, err := s.AddAgent(ctx, "homelab", "tok-hash")
+	if err != nil {
+		t.Fatalf("AddAgent: %v", err)
+	}
+
+	if _, err := s.GetAlert(ctx, agentID, "group_failed", "store0/vm/100"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetAlert missing err = %v, want ErrNotFound", err)
+	}
+
+	firstSeen := "2026-12-10T08:00:00Z"
+	a1 := Alert{
+		AgentID:       agentID,
+		Kind:          "group_late",
+		Subject:       "store0/vm/100",
+		State:         "firing",
+		Severity:      "warning",
+		Message:       sql.NullString{String: "backup is late", Valid: true},
+		FirstSeen:     firstSeen,
+		LastSeen:      firstSeen,
+		LastNotified:  sql.NullString{String: firstSeen, Valid: true},
+		NotifiedCount: 1,
+	}
+	id1, err := s.UpsertAlert(ctx, a1)
+	if err != nil {
+		t.Fatalf("UpsertAlert insert: %v", err)
+	}
+	if id1 <= 0 {
+		t.Fatalf("UpsertAlert returned id %d, want > 0", id1)
+	}
+
+	got1, err := s.GetAlert(ctx, agentID, "group_late", "store0/vm/100")
+	if err != nil {
+		t.Fatalf("GetAlert: %v", err)
+	}
+	if got1.ID != id1 || got1.State != "firing" || got1.Severity != "warning" ||
+		!got1.Message.Valid || got1.Message.String != "backup is late" ||
+		got1.FirstSeen != firstSeen || got1.LastSeen != firstSeen ||
+		!got1.LastNotified.Valid || got1.LastNotified.String != firstSeen ||
+		got1.ResolvedAt.Valid || got1.NotifiedCount != 1 {
+		t.Fatalf("unexpected alert after insert: %+v", got1)
+	}
+
+	// Upsert on same unique key updates mutable fields but preserves first_seen.
+	later := "2026-12-10T09:00:00Z"
+	a1Updated := Alert{
+		AgentID:       agentID,
+		Kind:          "group_late",
+		Subject:       "store0/vm/100",
+		State:         "firing",
+		Severity:      "critical",
+		Message:       sql.NullString{String: "backup failed", Valid: true},
+		FirstSeen:     later, // must NOT overwrite original first_seen
+		LastSeen:      later,
+		LastNotified:  sql.NullString{String: later, Valid: true},
+		ResolvedAt:    sql.NullString{},
+		NotifiedCount: 2,
+	}
+	id1Again, err := s.UpsertAlert(ctx, a1Updated)
+	if err != nil {
+		t.Fatalf("UpsertAlert update: %v", err)
+	}
+	if id1Again != id1 {
+		t.Fatalf("UpsertAlert update returned id %d, want %d", id1Again, id1)
+	}
+
+	got1Updated, err := s.GetAlert(ctx, agentID, "group_late", "store0/vm/100")
+	if err != nil {
+		t.Fatalf("GetAlert after update: %v", err)
+	}
+	if got1Updated.FirstSeen != firstSeen {
+		t.Fatalf("FirstSeen = %q, want original %q (must not be overwritten on upsert)", got1Updated.FirstSeen, firstSeen)
+	}
+	if got1Updated.Severity != "critical" || got1Updated.Message.String != "backup failed" ||
+		got1Updated.LastSeen != later || got1Updated.LastNotified.String != later ||
+		got1Updated.NotifiedCount != 2 {
+		t.Fatalf("unexpected alert after update: %+v", got1Updated)
+	}
+
+	// Insert another firing alert and a resolved alert.
+	id2, err := s.UpsertAlert(ctx, Alert{
+		AgentID:   agentID,
+		Kind:      "agent_unreadable",
+		Subject:   "",
+		State:     "firing",
+		Severity:  "critical",
+		FirstSeen: later,
+		LastSeen:  later,
+	})
+	if err != nil {
+		t.Fatalf("UpsertAlert #2: %v", err)
+	}
+	if _, err := s.UpsertAlert(ctx, Alert{
+		AgentID:    agentID,
+		Kind:       "datastore_full",
+		Subject:    "tank",
+		State:      "resolved",
+		Severity:   "warning",
+		FirstSeen:  firstSeen,
+		LastSeen:   later,
+		ResolvedAt: sql.NullString{String: later, Valid: true},
+	}); err != nil {
+		t.Fatalf("UpsertAlert #3 (resolved): %v", err)
+	}
+
+	firing, err := s.ListFiringAlerts(ctx)
+	if err != nil {
+		t.Fatalf("ListFiringAlerts: %v", err)
+	}
+	if len(firing) != 2 || firing[0].ID != id2 || firing[1].ID != id1 {
+		t.Fatalf("ListFiringAlerts = %+v, want newest-first IDs [%d, %d]", firing, id2, id1)
+	}
+
+	// Resolve id1 and verify state, resolved_at, and ListFiringAlerts.
+	resolveAt := time.Date(2026, 12, 10, 10, 30, 0, 0, time.UTC)
+	if err := s.ResolveAlert(ctx, id1, resolveAt); err != nil {
+		t.Fatalf("ResolveAlert: %v", err)
+	}
+	resolved, err := s.GetAlert(ctx, agentID, "group_late", "store0/vm/100")
+	if err != nil {
+		t.Fatalf("GetAlert resolved: %v", err)
+	}
+	if resolved.State != "resolved" {
+		t.Fatalf("resolved State = %q, want resolved", resolved.State)
+	}
+	if !resolved.ResolvedAt.Valid || resolved.ResolvedAt.String != resolveAt.Format(time.RFC3339) {
+		t.Fatalf("resolved ResolvedAt = %+v, want %q", resolved.ResolvedAt, resolveAt.Format(time.RFC3339))
+	}
+
+	firing, err = s.ListFiringAlerts(ctx)
+	if err != nil {
+		t.Fatalf("ListFiringAlerts after resolve: %v", err)
+	}
+	if len(firing) != 1 || firing[0].ID != id2 {
+		t.Fatalf("ListFiringAlerts after resolve = %+v, want only [%d]", firing, id2)
+	}
+}
+
+func TestAgentsStaleSince(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+
+	idNever, err := s.AddAgent(ctx, "never", "h-never")
+	if err != nil {
+		t.Fatalf("AddAgent never: %v", err)
+	}
+	idOld, err := s.AddAgent(ctx, "old", "h-old")
+	if err != nil {
+		t.Fatalf("AddAgent old: %v", err)
+	}
+	idExact, err := s.AddAgent(ctx, "exact", "h-exact")
+	if err != nil {
+		t.Fatalf("AddAgent exact: %v", err)
+	}
+	idFresh, err := s.AddAgent(ctx, "fresh", "h-fresh")
+	if err != nil {
+		t.Fatalf("AddAgent fresh: %v", err)
+	}
+
+	cutoff := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	if err := s.TouchAgentReport(ctx, idOld, cutoff.Add(-time.Minute)); err != nil {
+		t.Fatalf("TouchAgentReport old: %v", err)
+	}
+	if err := s.TouchAgentReport(ctx, idExact, cutoff); err != nil {
+		t.Fatalf("TouchAgentReport exact: %v", err)
+	}
+	if err := s.TouchAgentReport(ctx, idFresh, cutoff.Add(time.Minute)); err != nil {
+		t.Fatalf("TouchAgentReport fresh: %v", err)
+	}
+
+	stale, err := s.AgentsStaleSince(ctx, cutoff)
+	if err != nil {
+		t.Fatalf("AgentsStaleSince: %v", err)
+	}
+	if len(stale) != 2 {
+		t.Fatalf("AgentsStaleSince len = %d, want 2: %+v", len(stale), stale)
+	}
+	if stale[0].ID != idNever || stale[1].ID != idOld {
+		t.Fatalf("AgentsStaleSince IDs = [%d, %d], want [%d, %d]", stale[0].ID, stale[1].ID, idNever, idOld)
+	}
+}

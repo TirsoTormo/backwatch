@@ -287,13 +287,22 @@ func TestIngest_ValidReport(t *testing.T) {
 		t.Fatalf("unexpected failed tasks: %+v", fts)
 	}
 
-	// Verify agent LastReportAt updated.
+	// Verify agent LastReportAt and PBS status updated.
 	agent, err := env.store.AgentByTokenHash(ctx, ingest.HashToken(env.token))
 	if err != nil {
 		t.Fatalf("AgentByTokenHash: %v", err)
 	}
 	if !agent.LastReportAt.Valid || agent.LastReportAt.String == "" {
 		t.Fatalf("expected agent LastReportAt to be set, got %+v", agent.LastReportAt)
+	}
+	if !agent.PBSReachable.Valid || !agent.PBSReachable.Bool {
+		t.Fatalf("expected agent PBSReachable true, got %+v", agent.PBSReachable)
+	}
+	if agent.PBSError.Valid {
+		t.Fatalf("expected agent PBSError NULL when reachable, got %+v", agent.PBSError)
+	}
+	if !agent.PBSCheckedAt.Valid || agent.PBSCheckedAt.String == "" {
+		t.Fatalf("expected agent PBSCheckedAt to be set, got %+v", agent.PBSCheckedAt)
 	}
 
 	// Verify Evaluator was invoked after persist.
@@ -437,5 +446,40 @@ func TestIngest_EvaluatorErrorStillAccepts(t *testing.T) {
 	}
 	if !agent.LastReportAt.Valid {
 		t.Fatalf("expected LastReportAt to be set even when Evaluator fails")
+	}
+}
+
+func TestIngest_PBSUnreachable(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	rep := validReport()
+	rep.PBS = report.PBSStatus{
+		Node:      "pbs1",
+		Reachable: false,
+		Error:     "certificate fingerprint mismatch",
+	}
+	payload, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatalf("marshal report: %v", err)
+	}
+
+	rec := doReportRequest(t, env.handler, http.MethodPost, "Bearer "+env.token, payload)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusAccepted, rec.Body.String())
+	}
+
+	agent, err := env.store.AgentByTokenHash(ctx, ingest.HashToken(env.token))
+	if err != nil {
+		t.Fatalf("AgentByTokenHash: %v", err)
+	}
+	if !agent.PBSReachable.Valid || agent.PBSReachable.Bool {
+		t.Fatalf("expected PBSReachable valid=true bool=false, got %+v", agent.PBSReachable)
+	}
+	if !agent.PBSError.Valid || agent.PBSError.String != "certificate fingerprint mismatch" {
+		t.Fatalf("expected PBSError %q, got %+v", "certificate fingerprint mismatch", agent.PBSError)
+	}
+	if !agent.PBSCheckedAt.Valid || agent.PBSCheckedAt.String == "" {
+		t.Fatalf("expected PBSCheckedAt to be set, got %+v", agent.PBSCheckedAt)
 	}
 }

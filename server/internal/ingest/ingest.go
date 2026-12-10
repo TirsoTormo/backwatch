@@ -175,6 +175,10 @@ func persistReport(ctx context.Context, st *store.Store, agentID int64, rep repo
 		}
 	}
 
+	if err := st.UpsertAgentPBS(ctx, agentID, rep.PBS.Reachable, rep.PBS.Error, now); err != nil {
+		return err
+	}
+
 	return st.TouchAgentReport(ctx, agentID, now)
 }
 
