@@ -1,0 +1,32 @@
+{{define "groups_table"}}
+{{if .Groups}}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Group</th>
+        <th>State</th>
+        <th>Age</th>
+        <th>Last Snapshot</th>
+        <th>Snapshots</th>
+        <th>Verify</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Groups}}
+      <tr class="state-{{.State}}">
+        <td class="mono">{{.Label}}</td>
+        <td><span class="badge badge-{{.State}}">{{.State}}</span></td>
+        <td class="mono">{{.Age}}</td>
+        <td class="mono">{{.LastSnapshotAt}}</td>
+        <td class="mono">{{.SnapshotCount}}</td>
+        <td>{{.VerifyState}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p class="empty">No backup groups reported yet.</p>
+{{end}}
+{{end}}

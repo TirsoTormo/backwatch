@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/backwatch/backwatch/agent/internal/pbs/fakepbs"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs/fakepbs"
 )
 
 // sha256Colon returns the colon-separated hex SHA-256 of raw DER bytes.

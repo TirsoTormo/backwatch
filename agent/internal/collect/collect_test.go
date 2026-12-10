@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/backwatch/backwatch/agent/internal/pbs"
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // fakeReader is a hand-written PBSReader driven by table data. Any non-nil err
@@ -117,6 +117,9 @@ func TestBuild_TwoNamespaces(t *testing.T) {
 
 	// vm/100: newest is 1733600000, size 10 GiB, verify ok, 1 interval.
 	g100 := byID["100"]
+	if g100.SnapshotCount != 2 {
+		t.Errorf("vm/100 SnapshotCount = %d, want 2", g100.SnapshotCount)
+	}
 	wantNewest := time.Unix(1733600000, 0).UTC().Format(time.RFC3339)
 	if g100.LastSnapshotAt != wantNewest {
 		t.Errorf("vm/100 LastSnapshotAt = %q, want %q", g100.LastSnapshotAt, wantNewest)
@@ -135,6 +138,9 @@ func TestBuild_TwoNamespaces(t *testing.T) {
 	}
 
 	// ct/200 has a single snapshot -> no intervals.
+	if byID["200"].SnapshotCount != 1 {
+		t.Errorf("ct/200 SnapshotCount = %d, want 1", byID["200"].SnapshotCount)
+	}
 	if len(byID["200"].RecentIntervalsSec) != 0 {
 		t.Errorf("ct/200 expected no intervals (1 snapshot), got %v", byID["200"].RecentIntervalsSec)
 	}

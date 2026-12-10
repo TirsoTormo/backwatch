@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/backwatch/backwatch/agent/internal/pbs/fakepbs"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs/fakepbs"
 )
 
 // newTestClient starts a fakepbs and returns a client pinned to it.

@@ -16,9 +16,9 @@ import (
 	"encoding/hex"
 	"time"
 
-	"github.com/backwatch/backwatch/agent/internal/pbs"
-	"github.com/backwatch/backwatch/shared/cadence"
-	"github.com/backwatch/backwatch/shared/report"
+	"github.com/TirsoTormo/backwatch/agent/internal/pbs"
+	"github.com/TirsoTormo/backwatch/shared/cadence"
+	"github.com/TirsoTormo/backwatch/shared/report"
 )
 
 // PBSReader is the read-only slice of PBS that Build needs. *pbs.Client
@@ -196,6 +196,7 @@ func buildGroup(opts Options, store, ns string, g pbs.Group, snaps []pbs.Snapsho
 		if s.BackupType != g.BackupType || s.BackupID != g.BackupID {
 			continue
 		}
+		out.SnapshotCount++
 		t := time.Unix(s.BackupUnix, 0).UTC()
 		times = append(times, t)
 		if newest == nil || s.BackupUnix > newest.BackupUnix {

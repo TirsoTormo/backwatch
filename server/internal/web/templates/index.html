@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backwatch</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="/static/backwatch-symbol.svg" alt="Backwatch" class="brand-mark">
+        <div>
+          <h1 class="brand-title">Backwatch</h1>
+          <div class="brand-sub">Backup monitor for Proxmox Backup Server</div>
+        </div>
+      </div>
+      <div class="header-meta mono">Updated {{.GeneratedAt}}</div>
+    </header>
+
+    <section class="stats-grid" aria-label="Group state counts">
+      <div class="stat-card stat-ok">
+        <div class="stat-label">OK</div>
+        <div class="stat-value">{{.Counts.OK}}</div>
+      </div>
+      <div class="stat-card stat-late">
+        <div class="stat-label">Late</div>
+        <div class="stat-value">{{.Counts.Late}}</div>
+      </div>
+      <div class="stat-card stat-failed">
+        <div class="stat-label">Failed</div>
+        <div class="stat-value">{{.Counts.Failed}}</div>
+      </div>
+      <div class="stat-card stat-learning">
+        <div class="stat-label">Learning</div>
+        <div class="stat-value">{{.Counts.Learning}}</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Conditions</h2>
+        <span class="panel-hint">Active rule engine findings</span>
+      </div>
+      {{if .Conditions}}
+      <ul class="condition-list">
+        {{range .Conditions}}
+        <li class="condition-item">
+          <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
+          <span class="mono">{{.Kind}}</span>
+          <span>{{.Message}}</span>
+        </li>
+        {{end}}
+      </ul>
+      {{else}}
+      <p class="empty">No active conditions.</p>
+      {{end}}
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Backup Groups</h2>
+        <span class="panel-hint">Refreshes every 30s</span>
+      </div>
+      <div id="groups-table-container" hx-get="/partials/groups" hx-trigger="every 30s" hx-swap="innerHTML">
+        {{template "groups_table" .}}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Datastores</h2>
+      </div>
+      {{if .Datastores}}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Usage</th>
+              <th>Estimated Full</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Datastores}}
+            <tr>
+              <td class="mono">{{.Name}}</td>
+              <td>
+                {{if .HasUsage}}
+                <div class="usage-cell">
+                  <progress class="usage-bar{{if .HighUsage}} usage-high{{end}}" value="{{.UsagePercent}}" max="100"></progress>
+                  <span class="mono">{{.UsageText}}</span>
+                </div>
+                {{else}}
+                <span class="mono">—</span>
+                {{end}}
+              </td>
+              <td class="mono">{{.EstimatedFullAt}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="empty">No datastores reported yet.</p>
+      {{end}}
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Failed Tasks</h2>
+      </div>
+      {{if .FailedTasks}}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>UPID</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>End Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .FailedTasks}}
+            <tr>
+              <td class="mono">{{.UPID}}</td>
+              <td class="mono">{{.Type}}</td>
+              <td>{{.Status}}</td>
+              <td class="mono">{{.EndTime}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="empty">No failed tasks recorded.</p>
+      {{end}}
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Agents</h2>
+      </div>
+      {{if .Agents}}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Last Report</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Agents}}
+            <tr>
+              <td class="mono">{{.Name}}</td>
+              <td class="mono">{{.LastReportAt}}</td>
+              <td>
+                {{if .Stale}}
+                <span class="badge badge-stale">stale</span>
+                {{else}}
+                <span class="badge badge-active">active</span>
+                {{end}}
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="empty">No agents registered.</p>
+      {{end}}
+    </section>
+
+    <footer class="footer">
+      Proxmox® is a registered trademark of Proxmox Server Solutions GmbH. Backwatch is not affiliated with Proxmox.
+    </footer>
+  </div>
+</body>
+</html>

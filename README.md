@@ -1,6 +1,11 @@
-# Backwatch
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/png/backwatch-logo-mono-white.png">
+    <img alt="Backwatch" src="docs/brand/png/backwatch-logo-primary.png" width="440">
+  </picture>
+</p>
 
-**Monitoring for Proxmox Backup Server that tells you when a backup _never arrives_.**
+<p align="center"><strong>Monitoring for Proxmox Backup Server that tells you when a backup <em>never arrives</em>.</strong></p>
 
 PBS warns you when a backup fails. It stays silent when a backup simply never
 runs — a revoked token, an offline client, a machine nobody scheduled. Backwatch

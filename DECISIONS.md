@@ -14,7 +14,7 @@ changed without the owner's approval.
 | HTTP router | stdlib `net/http` + `ServeMux` (proposal) | Go 1.22+ method/pattern routing is enough; avoids a framework dependency. |
 | Migrations | embedded SQL via `embed` + a `schema_version` row (proposal) | Simple, dependency-free, reviewable. |
 | Module layout | single Go module, per-directory LICENSE files (proposal) | Simplest build/CI; agent stays MIT-clean by only importing `shared/` + stdlib. |
-| Module path | `github.com/backwatch/backwatch` (placeholder) | Must be renamed to the real owner/repo before publishing. |
+| Module path | `github.com/TirsoTormo/backwatch` | Real owner/repo path. |
 
 ## Dependency ledger
 
@@ -23,6 +23,7 @@ Every third-party dependency must be listed here with a one-line justification.
 | Dependency | Used by | Why |
 |------------|---------|-----|
 | gopkg.in/yaml.v3 | agent/server | parse YAML config |
+| modernc.org/sqlite | server | pure-Go SQLite driver, no CGO, cross-compiles to arm64 |
 
 ## Proposed default thresholds (configurable)
 
