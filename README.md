@@ -7,6 +7,10 @@
 
 <p align="center"><strong>Monitoring for Proxmox Backup Server that tells you when a backup <em>never arrives</em>.</strong></p>
 
+[![CI](https://github.com/TirsoTormo/backwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/TirsoTormo/backwatch/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](agent/LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](server/LICENSE)
+
 PBS warns you when a backup fails. It stays silent when a backup simply never
 runs — a revoked token, an offline client, a machine nobody scheduled. Backwatch
 watches every backup group and alerts you when a backup is **late**, **failed**,
@@ -18,10 +22,11 @@ weekly all-clear summary.
 
 ## Why
 
-- A missing backup is invisible in PBS until you need the backup.
-- PBS's native notifications are easy to misconfigure ("only on failure" that
-  still emails every success).
-- Backwatch learns each group's rhythm and only speaks up when something is wrong
+- A backup that "passes" is not the same as a backup that arrives.
+- PBS notifies you when a backup fails. It says nothing when one never runs.
+- Silence hides the real risks: a revoked token, an offline client, a machine
+  nobody scheduled.
+- Backwatch learns each group's rhythm and speaks up only when something is wrong
   — never one email per successful backup.
 
 ## How it works
@@ -50,10 +55,9 @@ Both ship together in one `docker compose` for self-hosting.
 
 ## Alerts
 
-Email (SMTP or Resend), Telegram, ntfy, Discord, and webhook. You get a message
-when a group changes state and when it recovers — plus a configurable reminder
-while something stays broken. If the agent can't read PBS at all, that is itself
-an alert, never silence.
+Email (SMTP) and Telegram. You get a message when a group changes state and when
+it recovers — plus a configurable reminder while something stays broken. If the
+agent can't read PBS at all, that is itself an alert, never silence.
 
 ## Quick start (< 5 minutes)
 
@@ -85,17 +89,26 @@ open http://localhost:8080
 Log in with the password you set. Backwatch will start watching your PBS instance
 within the first 5-minute poll.
 
-**Agent configuration** — by default the agent reads PBS connection details from
-`BACKWATCH_AGENT_*` environment variables. For TLS fingerprint pinning (required
-for self-signed PBS certs), mount a config file:
+By default the agent reads PBS connection details from `BACKWATCH_AGENT_*`
+environment variables.
 
-```bash
-cp deploy/agent.yaml.example agent.yaml   # edit PBS base_url, token_id, fingerprint
-# then uncomment the volumes block in docker-compose.yml
-docker compose up -d agent
-```
+> **PBS self-signed certificate?** Copy `deploy/agent.yaml.example` to
+> `agent.yaml` and set `pbs.fingerprint` to your PBS certificate's SHA-256
+> fingerprint. Then uncomment the volumes line in `docker-compose.yml` so the
+> agent can mount the file.
 
-See `deploy/agent.yaml.example` and `deploy/server.yaml.example` for all options.
+## Configuration
+
+| Variable | Required | Description |
+|---|---|---|
+| `BACKWATCH_SERVER_ADMIN_PASSWORD` | yes | Dashboard password |
+| `BACKWATCH_AGENT_TOKEN` | yes | Shared secret between agent and server |
+| `BACKWATCH_AGENT_PBS_SECRET` | yes | PBS API token secret |
+| `BACKWATCH_VERSION` | no | Image tag to pin (default: `latest`) |
+| `BACKWATCH_SERVER_TELEGRAM_TOKEN` | no | Telegram bot token for alerts |
+| `BACKWATCH_SERVER_SMTP_PASSWORD` | no | SMTP password for email alerts |
+
+Full options are in `deploy/agent.yaml.example` and `deploy/server.yaml.example`.
 
 ## License
 
