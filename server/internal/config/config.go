@@ -16,15 +16,61 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
 // Defaults used when neither the file nor the environment sets a value.
 const (
-	defaultListen = ":8080"
-	defaultDBPath = "/data/backwatch.db"
+	defaultListen         = ":8080"
+	defaultDBPath         = "/data/backwatch.db"
+	defaultReminderEvery  = 6 * time.Hour
+	defaultTickEvery      = 60 * time.Second
+	defaultSummaryWeekday = "monday"
+	defaultSummaryHour    = 9
 )
+
+// Duration wraps time.Duration so it can be unmarshalled from a YAML string
+// such as "6h" or "90s". An empty string leaves it zero (callers apply a
+// default).
+type Duration struct{ time.Duration }
+
+// UnmarshalYAML parses a duration string ("6h", "60s", "500ms") into d.
+func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
+	var s string
+	if err := value.Decode(&s); err != nil {
+		return err
+	}
+	if s == "" {
+		return nil
+	}
+	parsed, err := time.ParseDuration(s)
+	if err != nil {
+		return fmt.Errorf("invalid duration %q: %w", s, err)
+	}
+	d.Duration = parsed
+	return nil
+}
+
+// NotifierConfig describes one alert channel. Type selects which fields matter.
+// Token and SMTPPassword are secret-typed, so they self-redact when logged.
+type NotifierConfig struct {
+	Type string `yaml:"type"` // "telegram" | "email"
+
+	// telegram
+	Token  secret `yaml:"token"`
+	ChatID string `yaml:"chat_id"`
+
+	// email
+	SMTPHost     string   `yaml:"smtp_host"`
+	SMTPPort     int      `yaml:"smtp_port"`
+	SMTPUsername string   `yaml:"smtp_username"`
+	SMTPPassword secret   `yaml:"smtp_password"`
+	From         string   `yaml:"from"`
+	To           []string `yaml:"to"`
+}
 
 // secret is a string that never reveals itself when printed. Its String and
 // GoString methods both redact, so a secret-typed field renders as "***" (or ""
@@ -62,6 +108,14 @@ type Config struct {
 	Listen        string `yaml:"listen"`
 	DBPath        string `yaml:"db_path"`
 	AdminPassword secret `yaml:"admin_password"` // secret
+
+	// Alerting (Hito 3). All optional: with no notifiers the server still runs
+	// and serves the dashboard, it just sends nothing.
+	Notifiers        []NotifierConfig `yaml:"notifiers"`
+	ReminderInterval Duration         `yaml:"reminder_interval"` // default 6h
+	TickInterval     Duration         `yaml:"tick_interval"`     // default 60s
+	SummaryWeekday   string           `yaml:"summary_weekday"`   // default "monday"
+	SummaryHour      int              `yaml:"summary_hour"`      // default 9 (local)
 }
 
 // Environment variable names. Env values override file values.
@@ -69,7 +123,30 @@ const (
 	envListen        = "BACKWATCH_SERVER_LISTEN"
 	envDBPath        = "BACKWATCH_SERVER_DB_PATH"
 	envAdminPassword = "BACKWATCH_SERVER_ADMIN_PASSWORD"
+	envTelegramToken = "BACKWATCH_SERVER_TELEGRAM_TOKEN"
+	envSMTPPassword  = "BACKWATCH_SERVER_SMTP_PASSWORD"
 )
+
+// Weekday returns the configured summary weekday (default Monday). Unknown
+// names fall back to Monday.
+func (c Config) Weekday() time.Weekday {
+	switch strings.ToLower(strings.TrimSpace(c.SummaryWeekday)) {
+	case "sunday":
+		return time.Sunday
+	case "tuesday":
+		return time.Tuesday
+	case "wednesday":
+		return time.Wednesday
+	case "thursday":
+		return time.Thursday
+	case "friday":
+		return time.Friday
+	case "saturday":
+		return time.Saturday
+	default:
+		return time.Monday
+	}
+}
 
 // Load reads configuration from the YAML file at path (if given and present),
 // overlays environment overrides, fills defaults, and validates.
@@ -103,6 +180,18 @@ func Load(path string) (Config, error) {
 	if c.DBPath == "" {
 		c.DBPath = defaultDBPath
 	}
+	if c.ReminderInterval.Duration == 0 {
+		c.ReminderInterval.Duration = defaultReminderEvery
+	}
+	if c.TickInterval.Duration == 0 {
+		c.TickInterval.Duration = defaultTickEvery
+	}
+	if c.SummaryWeekday == "" {
+		c.SummaryWeekday = defaultSummaryWeekday
+	}
+	if c.SummaryHour == 0 {
+		c.SummaryHour = defaultSummaryHour
+	}
 
 	if err := c.validate(); err != nil {
 		return Config{}, err
@@ -123,6 +212,24 @@ func applyEnv(c *Config) {
 	if v, ok := os.LookupEnv(envAdminPassword); ok {
 		c.AdminPassword = secret(v)
 	}
+	// Secret overrides apply to the first notifier of each type, so tokens and
+	// SMTP passwords can be supplied by the environment instead of the file.
+	if v, ok := os.LookupEnv(envTelegramToken); ok {
+		for i := range c.Notifiers {
+			if c.Notifiers[i].Type == "telegram" {
+				c.Notifiers[i].Token = secret(v)
+				break
+			}
+		}
+	}
+	if v, ok := os.LookupEnv(envSMTPPassword); ok {
+		for i := range c.Notifiers {
+			if c.Notifiers[i].Type == "email" {
+				c.Notifiers[i].SMTPPassword = secret(v)
+				break
+			}
+		}
+	}
 }
 
 // validate reports required fields that are empty. The dashboard must never be
@@ -130,6 +237,22 @@ func applyEnv(c *Config) {
 func (c Config) validate() error {
 	if c.AdminPassword == "" {
 		return fmt.Errorf("admin_password is required")
+	}
+	for i, n := range c.Notifiers {
+		switch n.Type {
+		case "telegram":
+			if n.Token == "" || n.ChatID == "" {
+				return fmt.Errorf("notifier %d (telegram): token and chat_id are required", i)
+			}
+		case "email":
+			if n.SMTPHost == "" || n.From == "" || len(n.To) == 0 {
+				return fmt.Errorf("notifier %d (email): smtp_host, from, and at least one to are required", i)
+			}
+		case "":
+			return fmt.Errorf("notifier %d: type is required", i)
+		default:
+			return fmt.Errorf("notifier %d: unknown type %q", i, n.Type)
+		}
 	}
 	return nil
 }
@@ -145,10 +268,19 @@ func (c Config) String() string {
 // self-redacts via its String method, so %s prints the safe form. This is the
 // only intended way to print a Config.
 func (c Config) Redacted() string {
+	types := make([]string, len(c.Notifiers))
+	for i, n := range c.Notifiers {
+		types[i] = n.Type
+	}
 	return fmt.Sprintf(
-		"Config{Listen:%q DBPath:%q AdminPassword:%q}",
+		"Config{Listen:%q DBPath:%q AdminPassword:%q Notifiers:[%s] ReminderInterval:%s TickInterval:%s Summary:%s@%02d:00}",
 		c.Listen,
 		c.DBPath,
 		c.AdminPassword,
+		strings.Join(types, " "),
+		c.ReminderInterval.Duration,
+		c.TickInterval.Duration,
+		c.SummaryWeekday,
+		c.SummaryHour,
 	)
 }

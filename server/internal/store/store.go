@@ -48,13 +48,33 @@ type Store struct {
 	db *sql.DB
 }
 
-// Agent is a registered agent and its last-seen report time.
+// Agent is a registered agent, its last-seen report time, and its latest PBS
+// reachability snapshot.
 type Agent struct {
 	ID           int64
 	Name         sql.NullString
 	TokenHash    string
 	CreatedAt    string
 	LastReportAt sql.NullString
+	PBSReachable sql.NullBool
+	PBSError     sql.NullString
+	PBSCheckedAt sql.NullString
+}
+
+// Alert is a stateful alert tracked for an agent, keyed by (AgentID, Kind, Subject).
+type Alert struct {
+	ID            int64
+	AgentID       int64
+	Kind          string
+	Subject       string
+	State         string
+	Severity      string
+	Message       sql.NullString
+	FirstSeen     string
+	LastSeen      string
+	LastNotified  sql.NullString
+	ResolvedAt    sql.NullString
+	NotifiedCount int64
 }
 
 // Group is one backup group's stored state. The agent-reported fields are set by
@@ -291,14 +311,41 @@ func (s *Store) AddAgent(ctx context.Context, name, tokenHash string) (int64, er
 	return res.LastInsertId()
 }
 
+const agentColumns = `id, name, token_hash, created_at, last_report_at, pbs_reachable, pbs_error, pbs_checked_at`
+
+func scanAgent(sc interface{ Scan(...any) error }) (Agent, error) {
+	var a Agent
+	err := sc.Scan(
+		&a.ID, &a.Name, &a.TokenHash, &a.CreatedAt, &a.LastReportAt,
+		&a.PBSReachable, &a.PBSError, &a.PBSCheckedAt,
+	)
+	return a, err
+}
+
+func (s *Store) queryAgents(ctx context.Context, op, query string, args ...any) ([]Agent, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: %s: %w", op, err)
+	}
+	defer rows.Close()
+	var out []Agent
+	for rows.Next() {
+		a, err := scanAgent(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: scan agent: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 // AgentByTokenHash looks up an agent by its token hash. It returns ErrNotFound
 // when no agent matches.
 func (s *Store) AgentByTokenHash(ctx context.Context, tokenHash string) (Agent, error) {
-	var a Agent
-	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, token_hash, created_at, last_report_at FROM agents WHERE token_hash = ?",
+	a, err := scanAgent(s.db.QueryRowContext(ctx,
+		"SELECT "+agentColumns+" FROM agents WHERE token_hash = ?",
 		tokenHash,
-	).Scan(&a.ID, &a.Name, &a.TokenHash, &a.CreatedAt, &a.LastReportAt)
+	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Agent{}, ErrNotFound
 	}
@@ -320,24 +367,33 @@ func (s *Store) TouchAgentReport(ctx context.Context, agentID int64, at time.Tim
 	return nil
 }
 
-// ListAgents returns all agents ordered by id.
-func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx,
-		"SELECT id, name, token_hash, created_at, last_report_at FROM agents ORDER BY id",
+// UpsertAgentPBS records the agent's last PBS reachability snapshot.
+func (s *Store) UpsertAgentPBS(ctx context.Context, agentID int64, reachable bool, errMsg string, at time.Time) error {
+	var errVal sql.NullString
+	if errMsg != "" {
+		errVal = sql.NullString{String: errMsg, Valid: true}
+	}
+	_, err := s.db.ExecContext(ctx,
+		"UPDATE agents SET pbs_reachable = ?, pbs_error = ?, pbs_checked_at = ? WHERE id = ?",
+		reachable, errVal, toRFC3339(at), agentID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("store: list agents: %w", err)
+		return fmt.Errorf("store: upsert agent pbs: %w", err)
 	}
-	defer rows.Close()
-	var out []Agent
-	for rows.Next() {
-		var a Agent
-		if err := rows.Scan(&a.ID, &a.Name, &a.TokenHash, &a.CreatedAt, &a.LastReportAt); err != nil {
-			return nil, fmt.Errorf("store: scan agent: %w", err)
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
+	return nil
+}
+
+// ListAgents returns all agents ordered by id.
+func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {
+	return s.queryAgents(ctx, "list agents", "SELECT "+agentColumns+" FROM agents ORDER BY id")
+}
+
+// AgentsStaleSince returns agents whose last_report_at is NULL or older than cutoff.
+func (s *Store) AgentsStaleSince(ctx context.Context, cutoff time.Time) ([]Agent, error) {
+	return s.queryAgents(ctx, "agents stale since",
+		"SELECT "+agentColumns+" FROM agents WHERE last_report_at IS NULL OR last_report_at < ? ORDER BY id",
+		toRFC3339(cutoff),
+	)
 }
 
 // --- groups ---
@@ -601,6 +657,103 @@ func (s *Store) RecentSizes(ctx context.Context, groupID int64, limit int) ([]in
 		out = append(out, sz)
 	}
 	return out, rows.Err()
+}
+
+// --- alerts ---
+
+const alertColumns = `id, agent_id, kind, subject, state, severity, message,
+	first_seen, last_seen, last_notified, resolved_at, notified_count`
+
+func scanAlert(sc interface{ Scan(...any) error }) (Alert, error) {
+	var a Alert
+	err := sc.Scan(
+		&a.ID, &a.AgentID, &a.Kind, &a.Subject, &a.State, &a.Severity, &a.Message,
+		&a.FirstSeen, &a.LastSeen, &a.LastNotified, &a.ResolvedAt, &a.NotifiedCount,
+	)
+	return a, err
+}
+
+// GetAlert returns the alert for (agentID, kind, subject) or ErrNotFound.
+func (s *Store) GetAlert(ctx context.Context, agentID int64, kind, subject string) (Alert, error) {
+	a, err := scanAlert(s.db.QueryRowContext(ctx,
+		"SELECT "+alertColumns+" FROM alerts WHERE agent_id = ? AND kind = ? AND subject = ?",
+		agentID, kind, subject,
+	))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Alert{}, ErrNotFound
+	}
+	if err != nil {
+		return Alert{}, fmt.Errorf("store: get alert: %w", err)
+	}
+	return a, nil
+}
+
+// UpsertAlert inserts or updates by the (agent_id, kind, subject) unique key
+// and returns the row id. On conflict, it updates state, severity, message,
+// last_seen, last_notified, resolved_at, and notified_count, preserving first_seen.
+func (s *Store) UpsertAlert(ctx context.Context, a Alert) (int64, error) {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO alerts (
+			agent_id, kind, subject, state, severity, message,
+			first_seen, last_seen, last_notified, resolved_at, notified_count
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(agent_id, kind, subject) DO UPDATE SET
+			state          = excluded.state,
+			severity       = excluded.severity,
+			message        = excluded.message,
+			last_seen      = excluded.last_seen,
+			last_notified  = excluded.last_notified,
+			resolved_at    = excluded.resolved_at,
+			notified_count = excluded.notified_count
+	`,
+		a.AgentID, a.Kind, a.Subject, a.State, a.Severity, a.Message,
+		a.FirstSeen, a.LastSeen, a.LastNotified, a.ResolvedAt, a.NotifiedCount,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("store: upsert alert: %w", err)
+	}
+
+	var id int64
+	err = s.db.QueryRowContext(ctx,
+		"SELECT id FROM alerts WHERE agent_id = ? AND kind = ? AND subject = ?",
+		a.AgentID, a.Kind, a.Subject,
+	).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("store: upsert alert lookup id: %w", err)
+	}
+	return id, nil
+}
+
+// ListFiringAlerts returns all alerts whose state = 'firing', newest-first by id.
+func (s *Store) ListFiringAlerts(ctx context.Context) ([]Alert, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT "+alertColumns+" FROM alerts WHERE state = 'firing' ORDER BY id DESC",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("store: list firing alerts: %w", err)
+	}
+	defer rows.Close()
+	var out []Alert
+	for rows.Next() {
+		a, err := scanAlert(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: scan alert: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ResolveAlert marks an alert resolved at the given time.
+func (s *Store) ResolveAlert(ctx context.Context, id int64, at time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		"UPDATE alerts SET state = 'resolved', resolved_at = ? WHERE id = ?",
+		toRFC3339(at), id,
+	)
+	if err != nil {
+		return fmt.Errorf("store: resolve alert: %w", err)
+	}
+	return nil
 }
 
 // --- helpers ---

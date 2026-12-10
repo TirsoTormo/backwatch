@@ -13,9 +13,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/TirsoTormo/backwatch/server/internal/alerts"
 	"github.com/TirsoTormo/backwatch/server/internal/config"
 	"github.com/TirsoTormo/backwatch/server/internal/ingest"
 	"github.com/TirsoTormo/backwatch/server/internal/rules"
@@ -149,16 +151,45 @@ func runServe(args []string, stderr io.Writer) int {
 	}
 	defer st.Close()
 
-	eng := rules.New(st)
-	mux := newMuxWithLogger(st, eng, cfg.AdminPassword.Reveal(), logger)
+	rulesEng := rules.New(st)
+	alertEng := alerts.New(st, rulesEng)
+	alertEng.ReminderInterval = cfg.ReminderInterval.Duration
+	notifier := buildNotifier(cfg)
+	logger.Info("alerting configured",
+		"notifiers", notifierNames(notifier),
+		"reminder_interval", alertEng.ReminderInterval,
+		"tick_interval", cfg.TickInterval.Duration,
+	)
+
+	// The ingest evaluator both runs the rules (persisting state) and nudges the
+	// alert loop so a fresh report produces an alert promptly, not only on tick.
+	kick := make(chan struct{}, 1)
+	ingestEval := &kickingEvaluator{base: rulesEng, kick: kick}
+	mux := newMuxEval(st, rulesEng, ingestEval, cfg.AdminPassword.Reveal(), logger)
+
+	// The alert loop runs for the server's lifetime; cancel and wait for it on
+	// the way out so no background goroutine outlives serve (and so its logging
+	// cannot race a caller reading the log after we return).
+	loopCtx, cancelLoop := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		runAlertLoop(loopCtx, alertEng, notifier, cfg, kick, logger)
+	}()
+
 	srv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           mux,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
-	if err := serveWithShutdown(ctx, srv, logger); err != nil {
-		logger.Error("server error", "error", err)
+	serveErr := serveWithShutdown(ctx, srv, logger)
+	cancelLoop()
+	wg.Wait()
+
+	if serveErr != nil {
+		logger.Error("server error", "error", serveErr)
 		return 1
 	}
 	return 0
@@ -166,14 +197,19 @@ func runServe(args []string, stderr io.Writer) int {
 
 // newMux wires the ingest endpoint and the password-gated dashboard onto one
 // ServeMux. Longest-match ensures /api/v1/reports takes precedence over /.
+// The rules engine serves both as the ingest evaluator and as the dashboard's
+// condition source.
 func newMux(st *store.Store, eng *rules.Engine, adminPassword string) *http.ServeMux {
-	return newMuxWithLogger(st, eng, adminPassword, nil)
+	return newMuxEval(st, eng, eng, adminPassword, nil)
 }
 
-func newMuxWithLogger(st *store.Store, eng *rules.Engine, adminPassword string, logger *slog.Logger) *http.ServeMux {
+// newMuxEval is like newMux but lets serve inject a distinct ingest evaluator
+// (e.g. one that also kicks the alert loop) while the dashboard still reads
+// conditions from the rules engine.
+func newMuxEval(st *store.Store, webEng *rules.Engine, ingestEval ingest.Evaluator, adminPassword string, logger *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/reports", ingest.Handler(st, eng, logger))
-	mux.Handle("/", web.Handler(st, eng, adminPassword))
+	mux.Handle("/api/v1/reports", ingest.Handler(st, ingestEval, logger))
+	mux.Handle("/", web.Handler(st, webEng, adminPassword))
 	return mux
 }
 
