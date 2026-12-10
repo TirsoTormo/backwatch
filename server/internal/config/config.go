@@ -55,21 +55,36 @@ func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
 }
 
 // NotifierConfig describes one alert channel. Type selects which fields matter.
-// Token and SMTPPassword are secret-typed, so they self-redact when logged.
+// Secret-typed fields (Token, SMTPPassword, WebhookURL, AuthHeader, APIKey)
+// self-redact when logged.
 type NotifierConfig struct {
-	Type string `yaml:"type"` // "telegram" | "email"
+	Type string `yaml:"type"` // telegram | email | ntfy | discord | webhook | resend
 
-	// telegram
+	// telegram (also: ntfy Bearer token)
 	Token  secret `yaml:"token"`
 	ChatID string `yaml:"chat_id"`
 
-	// email
+	// email (also reused by resend for From/To)
 	SMTPHost     string   `yaml:"smtp_host"`
 	SMTPPort     int      `yaml:"smtp_port"`
 	SMTPUsername string   `yaml:"smtp_username"`
 	SMTPPassword secret   `yaml:"smtp_password"`
 	From         string   `yaml:"from"`
 	To           []string `yaml:"to"`
+
+	// ntfy
+	NtfyServer string `yaml:"ntfy_server"` // default https://ntfy.sh
+	NtfyTopic  string `yaml:"ntfy_topic"`
+
+	// discord — the whole webhook URL embeds a token, so it is secret
+	WebhookURL secret `yaml:"webhook_url"`
+
+	// webhook (generic) — URL is not secret; AuthHeader is
+	URL        string `yaml:"url"`
+	AuthHeader secret `yaml:"auth_header"`
+
+	// resend
+	APIKey secret `yaml:"api_key"`
 }
 
 // secret is a string that never reveals itself when printed. Its String and
@@ -125,6 +140,10 @@ const (
 	envAdminPassword = "BACKWATCH_SERVER_ADMIN_PASSWORD"
 	envTelegramToken = "BACKWATCH_SERVER_TELEGRAM_TOKEN"
 	envSMTPPassword  = "BACKWATCH_SERVER_SMTP_PASSWORD"
+	envNtfyToken     = "BACKWATCH_SERVER_NTFY_TOKEN"
+	envDiscordURL    = "BACKWATCH_SERVER_DISCORD_WEBHOOK_URL"
+	envWebhookAuth   = "BACKWATCH_SERVER_WEBHOOK_AUTH"
+	envResendAPIKey  = "BACKWATCH_SERVER_RESEND_API_KEY"
 )
 
 // Weekday returns the configured summary weekday (default Monday). Unknown
@@ -230,6 +249,38 @@ func applyEnv(c *Config) {
 			}
 		}
 	}
+	if v, ok := os.LookupEnv(envNtfyToken); ok {
+		for i := range c.Notifiers {
+			if c.Notifiers[i].Type == "ntfy" {
+				c.Notifiers[i].Token = secret(v)
+				break
+			}
+		}
+	}
+	if v, ok := os.LookupEnv(envDiscordURL); ok {
+		for i := range c.Notifiers {
+			if c.Notifiers[i].Type == "discord" {
+				c.Notifiers[i].WebhookURL = secret(v)
+				break
+			}
+		}
+	}
+	if v, ok := os.LookupEnv(envWebhookAuth); ok {
+		for i := range c.Notifiers {
+			if c.Notifiers[i].Type == "webhook" {
+				c.Notifiers[i].AuthHeader = secret(v)
+				break
+			}
+		}
+	}
+	if v, ok := os.LookupEnv(envResendAPIKey); ok {
+		for i := range c.Notifiers {
+			if c.Notifiers[i].Type == "resend" {
+				c.Notifiers[i].APIKey = secret(v)
+				break
+			}
+		}
+	}
 }
 
 // validate reports required fields that are empty. The dashboard must never be
@@ -247,6 +298,22 @@ func (c Config) validate() error {
 		case "email":
 			if n.SMTPHost == "" || n.From == "" || len(n.To) == 0 {
 				return fmt.Errorf("notifier %d (email): smtp_host, from, and at least one to are required", i)
+			}
+		case "ntfy":
+			if n.NtfyTopic == "" {
+				return fmt.Errorf("notifier %d (ntfy): ntfy_topic is required", i)
+			}
+		case "discord":
+			if n.WebhookURL == "" {
+				return fmt.Errorf("notifier %d (discord): webhook_url is required", i)
+			}
+		case "webhook":
+			if n.URL == "" {
+				return fmt.Errorf("notifier %d (webhook): url is required", i)
+			}
+		case "resend":
+			if n.APIKey == "" || n.From == "" || len(n.To) == 0 {
+				return fmt.Errorf("notifier %d (resend): api_key, from, and at least one to are required", i)
 			}
 		case "":
 			return fmt.Errorf("notifier %d: type is required", i)

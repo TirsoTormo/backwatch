@@ -29,11 +29,16 @@ reminder_interval: "6h"
 summary_weekday: "monday"
 summary_hour: 9
 
-# Alert channels. Each entry needs a "type". Secrets (Telegram token, SMTP
-# password) are better supplied via the environment so they stay out of this
-# file — they are NOT ${...}-expanded here:
-#   BACKWATCH_SERVER_TELEGRAM_TOKEN overrides the first telegram token
-#   BACKWATCH_SERVER_SMTP_PASSWORD  overrides the first email password
+# Alert channels. Each entry needs a "type": telegram | email | ntfy | discord
+# | webhook | resend. Secrets are better supplied via the environment so they
+# stay out of this file — they are NOT ${...}-expanded here. Each env var
+# overrides the first notifier of its type:
+#   BACKWATCH_SERVER_TELEGRAM_TOKEN      first telegram token
+#   BACKWATCH_SERVER_SMTP_PASSWORD       first email password
+#   BACKWATCH_SERVER_NTFY_TOKEN          first ntfy Bearer token
+#   BACKWATCH_SERVER_DISCORD_WEBHOOK_URL first discord webhook URL
+#   BACKWATCH_SERVER_WEBHOOK_AUTH        first webhook Authorization header
+#   BACKWATCH_SERVER_RESEND_API_KEY      first resend API key
 # notifiers:
 #   - type: telegram
 #     chat_id: "123456"
@@ -43,5 +48,18 @@ summary_hour: 9
 #     smtp_port: 587
 #     smtp_username: backwatch@example.com
 #     smtp_password: ""    # prefer BACKWATCH_SERVER_SMTP_PASSWORD
+#     from: backwatch@example.com
+#     to: ["ops@example.com"]
+#   - type: ntfy
+#     ntfy_server: https://ntfy.sh   # omit for the default https://ntfy.sh
+#     ntfy_topic: my-backwatch-topic
+#     token: ""            # optional; prefer BACKWATCH_SERVER_NTFY_TOKEN
+#   - type: discord
+#     webhook_url: ""      # the URL is a secret; prefer BACKWATCH_SERVER_DISCORD_WEBHOOK_URL
+#   - type: webhook        # generic POST {title,body,severity} to your endpoint
+#     url: https://hooks.example.com/backwatch
+#     auth_header: ""      # optional Authorization value; prefer BACKWATCH_SERVER_WEBHOOK_AUTH
+#   - type: resend         # email via the Resend API instead of SMTP
+#     api_key: ""          # prefer BACKWATCH_SERVER_RESEND_API_KEY
 #     from: backwatch@example.com
 #     to: ["ops@example.com"]

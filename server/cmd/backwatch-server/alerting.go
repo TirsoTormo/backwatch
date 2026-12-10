@@ -43,6 +43,14 @@ func buildNotifier(cfg config.Config) *notify.MultiNotifier {
 			ns = append(ns, notify.NewTelegram(nc.Token.Reveal(), nc.ChatID, nil))
 		case "email":
 			ns = append(ns, notify.NewEmail(nc.SMTPHost, nc.SMTPPort, nc.SMTPUsername, nc.SMTPPassword.Reveal(), nc.From, nc.To))
+		case "ntfy":
+			ns = append(ns, notify.NewNtfy(nc.NtfyServer, nc.NtfyTopic, nc.Token.Reveal(), nil))
+		case "discord":
+			ns = append(ns, notify.NewDiscord(nc.WebhookURL.Reveal(), nil))
+		case "webhook":
+			ns = append(ns, notify.NewWebhook(nc.URL, nc.AuthHeader.Reveal(), nil))
+		case "resend":
+			ns = append(ns, notify.NewResend(nc.APIKey.Reveal(), nc.From, nc.To, nil))
 		}
 	}
 	return &notify.MultiNotifier{Notifiers: ns}

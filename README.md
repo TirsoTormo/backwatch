@@ -55,9 +55,10 @@ Both ship together in one `docker compose` for self-hosting.
 
 ## Alerts
 
-Email (SMTP) and Telegram. You get a message when a group changes state and when
-it recovers — plus a configurable reminder while something stays broken. If the
-agent can't read PBS at all, that is itself an alert, never silence.
+Email (SMTP or Resend), Telegram, ntfy, Discord, and webhook. You get a message
+when a group changes state and when it recovers — plus a configurable reminder
+while something stays broken. If the agent can't read PBS at all, that is itself
+an alert, never silence.
 
 ## Quick start (< 5 minutes)
 
@@ -106,6 +107,10 @@ environment variables.
 | `BACKWATCH_VERSION` | no | Image tag to pin (default: `latest`) |
 | `BACKWATCH_SERVER_TELEGRAM_TOKEN` | no | Telegram bot token for alerts |
 | `BACKWATCH_SERVER_SMTP_PASSWORD` | no | SMTP password for email alerts |
+| `BACKWATCH_SERVER_NTFY_TOKEN` | no | ntfy Bearer token (protected topics) |
+| `BACKWATCH_SERVER_DISCORD_WEBHOOK_URL` | no | Discord webhook URL for alerts |
+| `BACKWATCH_SERVER_WEBHOOK_AUTH` | no | Authorization header for the generic webhook |
+| `BACKWATCH_SERVER_RESEND_API_KEY` | no | Resend API key for email alerts |
 
 Full options are in `deploy/agent.yaml.example` and `deploy/server.yaml.example`.
 
