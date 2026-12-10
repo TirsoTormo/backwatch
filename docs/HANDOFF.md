@@ -5,11 +5,15 @@ resume cold on another day. Written 2026-12-09.
 
 ## TL;DR — next action
 
-Resume **Hito 2, Task 4** (rule engine, package `server/internal/rules/`). T3 is
-done and committed. Two review steps are still outstanding and should be closed
-when convenient: the **code-quality review of Task 2** (SQLite store) and of
-**Task 3** (ingest) — both have green tests and passed gates, but the formal
-quality-review pass was skipped.
+**Hito 2 is code-complete** (T1–T6 done and committed on `hito-2-server-rules`).
+Next action is the **milestone boundary**: owner review + merge
+`hito-2-server-rules` into `main`, then plan Hito 3 (`docs/plans/hito-3.md`
+does not exist yet). Nothing is pushed yet — commits are local.
+
+Outstanding review debt to close when convenient: the formal **code-quality
+review** of T2 (store), T3 (ingest), T5 (web) and T6 (main) — all have green
+tests + passed gates and T4 had a second-agent review, but the formal
+quality-review pass was skipped on T2/T3/T5/T6.
 
 ## How this project is being built
 
@@ -28,7 +32,7 @@ quality-review pass was skipped.
 |-----------|--------|
 | Hito 0 — scaffolding | ✅ done, on `main` |
 | Hito 1 — agent reads PBS, emits report v1 | ✅ done, reviewed, **merged to `main`** (owner-approved) |
-| Hito 2 — server: ingest, storage, rules, dashboard | 🚧 in progress on branch `hito-2-server-rules` |
+| Hito 2 — server: ingest, storage, rules, dashboard | ✅ code-complete on `hito-2-server-rules`; awaiting owner approval + merge |
 
 Hito 2 task status (branch `hito-2-server-rules`):
 
@@ -37,9 +41,9 @@ Hito 2 task status (branch `hito-2-server-rules`):
 | H2-T1 | report `snapshot_count` + server config loader | ✅ done, spec+quality reviewed, review fixes applied (commits `e2f67ca`, `068f81d`) |
 | H2-T2 | SQLite store + embedded migrations (modernc, CGO-free) | ⚠️ implemented + **spec**-reviewed + tests green incl. `-race` and arm64 cross-build (commit `b15622b`). **Code-quality review NOT yet run** — do it first on resume. |
 | H2-T3 | ingest endpoint `POST /api/v1/reports` + Bearer auth + token hashing | ✅ done, tests green + all gates (incl. `-race`, arm64), committed. Implemented via delegated agent (agy/Gemini), reviewed. Formal quality-review pass still skipped. |
-| H2-T4 | rule engine (state/verify/disk/anomaly) | ⛔ not started |
-| H2-T5 | htmx dashboard + Basic auth | ⛔ not started |
-| H2-T6 | server `main` wiring (version/serve/agent-token add) | ⛔ not started |
+| H2-T4 | rule engine (state/verify/disk/anomaly) | ✅ done (`eb09cc7`). agy-implemented + **second-agent code review** + all gates. Added `prev_snapshot_count` (migration 002) for mass-deletion. |
+| H2-T5 | htmx dashboard + Basic auth (user `admin`) | ✅ done (`959c9c4`). agy-implemented, reviewed, all gates. Vendored htmx 2.0.4 + brand assets in `server/internal/web/static/`. |
+| H2-T6 | server `main` wiring (version/serve/agent-token add) | ✅ done (`0eeddb2`). agy-implemented, reviewed, all gates. End-to-end main_test covers ingest→rules→dashboard. |
 
 Git: branch `hito-2-server-rules`, working tree clean. Remote `origin` =
 https://github.com/TirsoTormo/backwatch (public). `main` is pushed; the
