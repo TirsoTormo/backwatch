@@ -3,7 +3,10 @@
 # points at a remote server instead.
 services:
   server:
-    image: ghcr.io/backwatch/backwatch-server:latest # placeholder until GHCR repo exists
+    image: ghcr.io/tirstotormo/backwatch-server:${BACKWATCH_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -14,7 +17,10 @@ services:
       - backwatch-data:/data
 
   agent:
-    image: ghcr.io/backwatch/backwatch-agent:latest # placeholder until GHCR repo exists
+    image: ghcr.io/tirstotormo/backwatch-agent:${BACKWATCH_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.agent
     restart: unless-stopped
     depends_on:
       - server

@@ -14,7 +14,7 @@ watches every backup group and alerts you when a backup is **late**, **failed**,
 anomalies (a snapshot suddenly 50% smaller, a mass snapshot deletion) and sends a
 weekly all-clear summary.
 
-> **Status:** early development (Hito 0 — scaffolding). Not usable yet.
+> **Status:** alpha — usable in a lab. Not production-hardened yet.
 
 ## Why
 
@@ -55,10 +55,47 @@ when a group changes state and when it recovers — plus a configurable reminder
 while something stays broken. If the agent can't read PBS at all, that is itself
 an alert, never silence.
 
-## Install (coming in Hito 4)
+## Quick start (< 5 minutes)
 
-A `docker compose up -d` quick start (under 5 minutes) will land here once the
-first release is ready.
+**Prerequisites:** Docker with the Compose plugin.
+
+```bash
+# 1. Grab the compose file and example env
+curl -LO https://github.com/TirsoTormo/backwatch/releases/latest/download/docker-compose.yml
+curl -LO https://github.com/TirsoTormo/backwatch/releases/latest/download/.env.example
+cp .env.example .env
+```
+
+Edit `.env` and set three values:
+
+```
+BACKWATCH_SERVER_ADMIN_PASSWORD=<strong password>
+BACKWATCH_AGENT_TOKEN=<random secret shared by server and agent>
+BACKWATCH_AGENT_PBS_SECRET=<your PBS token secret>
+```
+
+```bash
+# 2. Start
+docker compose up -d
+
+# 3. Open the dashboard
+open http://localhost:8080
+```
+
+Log in with the password you set. Backwatch will start watching your PBS instance
+within the first 5-minute poll.
+
+**Agent configuration** — by default the agent reads PBS connection details from
+`BACKWATCH_AGENT_*` environment variables. For TLS fingerprint pinning (required
+for self-signed PBS certs), mount a config file:
+
+```bash
+cp deploy/agent.yaml.example agent.yaml   # edit PBS base_url, token_id, fingerprint
+# then uncomment the volumes block in docker-compose.yml
+docker compose up -d agent
+```
+
+See `deploy/agent.yaml.example` and `deploy/server.yaml.example` for all options.
 
 ## License
 
