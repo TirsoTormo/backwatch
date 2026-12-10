@@ -14,11 +14,34 @@ db_path: "/data/backwatch.db"
 # "admin_password is required" instead of booting with a bogus literal password.
 admin_password: ""
 
-# Alert channels are configured here in later milestones (Hito 3), e.g.:
+# --- Alerting (Hito 3) ---
+# All optional. With no notifiers the server still runs and shows everything on
+# the dashboard; it just doesn't send anything.
+
+# How often the alert engine re-evaluates and dispatches due notifications.
+tick_interval: "60s"
+
+# While a problem stays unresolved, re-notify at most this often (after the
+# first alert). Recovery is always sent once when it clears.
+reminder_interval: "6h"
+
+# Weekly summary schedule (server-local time). Day names are lowercase English.
+summary_weekday: "monday"
+summary_hour: 9
+
+# Alert channels. Each entry needs a "type". Secrets (Telegram token, SMTP
+# password) are better supplied via the environment so they stay out of this
+# file — they are NOT ${...}-expanded here:
+#   BACKWATCH_SERVER_TELEGRAM_TOKEN overrides the first telegram token
+#   BACKWATCH_SERVER_SMTP_PASSWORD  overrides the first email password
 # notifiers:
 #   - type: telegram
-#     token: "${BACKWATCH_SERVER_TELEGRAM_TOKEN}"
 #     chat_id: "123456"
+#     token: ""            # prefer BACKWATCH_SERVER_TELEGRAM_TOKEN
 #   - type: email
 #     smtp_host: smtp.example.com
-#     ...
+#     smtp_port: 587
+#     smtp_username: backwatch@example.com
+#     smtp_password: ""    # prefer BACKWATCH_SERVER_SMTP_PASSWORD
+#     from: backwatch@example.com
+#     to: ["ops@example.com"]
