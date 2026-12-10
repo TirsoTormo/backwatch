@@ -93,14 +93,17 @@ jobs:
           done
           ls -lh dist/
 
+      - name: Stage deploy files as release assets
+        run: |
+          set -e
+          # GitHub release assets cannot start with a dot (".env.example" is
+          # uploaded as "default.env.example"), so ship it dot-free as
+          # "env.example" — the README quickstart renames it to .env on download.
+          cp deploy/docker-compose.yml dist/docker-compose.yml
+          cp deploy/.env.example dist/env.example
+
       - name: Create release with binaries and deploy files
         uses: softprops/action-gh-release@v2
         with:
-          # dist/* are the cross-compiled binaries. The two deploy files are
-          # attached so the README quickstart's `curl -LO .../releases/latest/
-          # download/{docker-compose.yml,.env.example}` resolves.
-          files: |
-            dist/*
-            deploy/docker-compose.yml
-            deploy/.env.example
+          files: dist/*
           generate_release_notes: true

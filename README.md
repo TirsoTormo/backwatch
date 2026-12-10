@@ -66,8 +66,7 @@ agent can't read PBS at all, that is itself an alert, never silence.
 ```bash
 # 1. Grab the compose file and example env
 curl -LO https://github.com/TirsoTormo/backwatch/releases/latest/download/docker-compose.yml
-curl -LO https://github.com/TirsoTormo/backwatch/releases/latest/download/.env.example
-cp .env.example .env
+curl -L -o .env https://github.com/TirsoTormo/backwatch/releases/latest/download/env.example
 ```
 
 Edit `.env` and set three values:
