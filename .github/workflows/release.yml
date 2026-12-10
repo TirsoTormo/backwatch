@@ -93,8 +93,14 @@ jobs:
           done
           ls -lh dist/
 
-      - name: Create release with binaries
+      - name: Create release with binaries and deploy files
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          # dist/* are the cross-compiled binaries. The two deploy files are
+          # attached so the README quickstart's `curl -LO .../releases/latest/
+          # download/{docker-compose.yml,.env.example}` resolves.
+          files: |
+            dist/*
+            deploy/docker-compose.yml
+            deploy/.env.example
           generate_release_notes: true
