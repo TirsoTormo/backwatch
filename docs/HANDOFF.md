@@ -96,6 +96,10 @@ shows now and Hito 3 turns into alerts. Table tests incl. the 1h→2h10m→FAILE
 LEARNING for new groups, verify-stale, disk >90%, size drop ≥50%, mass deletion >10.
 
 ### H2-T5 — htmx dashboard + Basic auth
+Brand assets are ready in `docs/brand/` (see its README): serve
+`backwatch-app-icon` as the favicon and a symbol/logo variant in the header,
+vendored into `server/internal/web/static/` — do not hotlink the repo paths.
+
 New package `server/internal/web/`. Server-rendered `html/template` + vendored
 `htmx.min.js` in `static/` (no CDN, no JS build). Whole UI behind HTTP Basic auth
 (user `admin`, constant-time password compare; realm "backwatch"); must refuse to
