@@ -28,6 +28,10 @@ import (
 const (
 	tokenRandomBytes = 32
 	maxBodyBytes     = 16 << 20 // 16 MiB
+
+	// diskSampleRetention bounds how far back the datastore usage time series is
+	// kept; older samples are pruned on each ingest.
+	diskSampleRetention = 30 * 24 * time.Hour
 )
 
 // HashToken returns the hex-encoded SHA-256 digest of a raw agent token.
@@ -160,6 +164,22 @@ func persistReport(ctx context.Context, st *store.Store, agentID int64, rep repo
 		if err != nil {
 			return err
 		}
+		// Record a usage point for server-side fill-date projection. A zero
+		// total means PBS reported no capacity, so there is nothing to project.
+		if rd.TotalBytes > 0 {
+			if err := st.AppendDiskSample(ctx, store.DiskSample{
+				AgentID:       agentID,
+				DatastoreName: rd.Name,
+				UsedBytes:     rd.UsedBytes,
+				TotalBytes:    rd.TotalBytes,
+				SampledAt:     now.UTC().Format(time.RFC3339),
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := st.PruneDiskSamples(ctx, now.Add(-diskSampleRetention)); err != nil {
+		return err
 	}
 
 	for _, ft := range rep.FailedTasks {

@@ -112,6 +112,17 @@ type Datastore struct {
 	UpdatedAt       string
 }
 
+// DiskSample is one point in a datastore's usage time series, used to project
+// an estimated-full date server-side.
+type DiskSample struct {
+	ID            int64
+	AgentID       int64
+	DatastoreName string
+	UsedBytes     int64
+	TotalBytes    int64
+	SampledAt     string // RFC3339 UTC
+}
+
 // FailedTask is a PBS task that ended in error, deduplicated by UPID.
 type FailedTask struct {
 	ID      int64
@@ -560,6 +571,63 @@ func (s *Store) ListDatastores(ctx context.Context) ([]Datastore, error) {
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// --- disk samples ---
+
+// AppendDiskSample records one datastore usage point. An empty SampledAt is
+// filled with the current UTC time.
+func (s *Store) AppendDiskSample(ctx context.Context, sample DiskSample) error {
+	at := sample.SampledAt
+	if at == "" {
+		at = nowRFC3339()
+	}
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO disk_samples (agent_id, datastore_name, used_bytes, total_bytes, sampled_at)
+		VALUES (?, ?, ?, ?, ?)`,
+		sample.AgentID, sample.DatastoreName, sample.UsedBytes, sample.TotalBytes, at,
+	)
+	if err != nil {
+		return fmt.Errorf("store: append disk sample: %w", err)
+	}
+	return nil
+}
+
+// ListDiskSamples returns a datastore's samples at or after since, oldest first.
+func (s *Store) ListDiskSamples(ctx context.Context, agentID int64, name string, since time.Time) ([]DiskSample, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, agent_id, datastore_name, used_bytes, total_bytes, sampled_at
+		FROM disk_samples
+		WHERE agent_id = ? AND datastore_name = ? AND sampled_at >= ?
+		ORDER BY sampled_at`,
+		agentID, name, toRFC3339(since),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("store: list disk samples: %w", err)
+	}
+	defer rows.Close()
+	var out []DiskSample
+	for rows.Next() {
+		var d DiskSample
+		if err := rows.Scan(&d.ID, &d.AgentID, &d.DatastoreName, &d.UsedBytes, &d.TotalBytes, &d.SampledAt); err != nil {
+			return nil, fmt.Errorf("store: scan disk sample: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// PruneDiskSamples deletes samples older than before and returns how many rows
+// it removed, bounding the time series' growth.
+func (s *Store) PruneDiskSamples(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		"DELETE FROM disk_samples WHERE sampled_at < ?", toRFC3339(before),
+	)
+	if err != nil {
+		return 0, fmt.Errorf("store: prune disk samples: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 // --- failed tasks ---
