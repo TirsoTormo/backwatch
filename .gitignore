@@ -20,3 +20,5 @@ server.yml
 .DS_Store
 .idea/
 .vscode/
+
+.claude/settings.local.json
