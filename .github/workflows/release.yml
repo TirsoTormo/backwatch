@@ -6,8 +6,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  AGENT_IMAGE: ghcr.io/tirstotormo/backwatch-agent
-  SERVER_IMAGE: ghcr.io/tirstotormo/backwatch-server
+  AGENT_IMAGE: ghcr.io/tirsotormo/backwatch-agent
+  SERVER_IMAGE: ghcr.io/tirsotormo/backwatch-server
 
 jobs:
   docker:
@@ -20,10 +20,10 @@ jobs:
       matrix:
         include:
           - name: agent
-            image: ghcr.io/tirstotormo/backwatch-agent
+            image: ghcr.io/tirsotormo/backwatch-agent
             dockerfile: deploy/Dockerfile.agent
           - name: server
-            image: ghcr.io/tirstotormo/backwatch-server
+            image: ghcr.io/tirsotormo/backwatch-server
             dockerfile: deploy/Dockerfile.server
     steps:
       - uses: actions/checkout@v4

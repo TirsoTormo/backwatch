@@ -17,8 +17,8 @@ Existing: `deploy/docker-compose.yml` (skeleton), `deploy/*.yaml.example`, `.git
 ## Image paths
 
 Go module: `github.com/TirsoTormo/backwatch` → GHCR owner lowercase:
-- `ghcr.io/tirstotormo/backwatch-agent:<tag>`
-- `ghcr.io/tirstotormo/backwatch-server:<tag>`
+- `ghcr.io/tirsotormo/backwatch-agent:<tag>`
+- `ghcr.io/tirsotormo/backwatch-server:<tag>`
 
 ## Dockerfiles
 
